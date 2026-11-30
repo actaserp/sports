@@ -1,0 +1,43 @@
+<!--
+  우편번호 찾기 공통 모듈 (카카오 우편번호 서비스)
+  · 스크립트 주소를 여기 한 곳에서만 관리한다 — 2026.12.1 t1.daumcdn.net 종료로 t1.kakaocdn.net 사용
+  · 쓰는 법 (화면의 scripts 조각 안에서)
+      <th:block th:replace="~{common/postcode :: postcode}"></th:block>
+      PostcodeUtil.open({zip: 'zipcd', addr: 'addr1', detail: 'addr2'});          // 칸 id 로 채우기
+      PostcodeUtil.open({onSelect: data => { ... }});                            // 결과를 직접 쓰기
+    옵션 : zip · addr · detail (칸 id), extra (true 면 도로명 뒤에 (동, 건물명) 참고항목을 붙임),
+           onSelect(data, addr) (선택 후 추가 처리), popup (true 면 새 창으로 띄움)
+  · 예전처럼 new daum.Postcode({...}) 를 직접 써도 된다 (같은 라이브러리)
+-->
+<th:block th:fragment="postcode">
+  <script src="//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <script th:inline="none">
+   window.PostcodeUtil = window.PostcodeUtil || {
+    // 도로명 주소 (없으면 지번), extra 면 참고항목 (법정동 · 공동주택 건물명) 을 괄호로 붙임
+    address(data, extra) {
+     let addr = data.roadAddress || data.jibunAddress || data.address || '';
+     if (extra && data.roadAddress) {
+      let ex = '';
+      if (data.bname && /[동|로|가]$/g.test(data.bname)) ex += data.bname;
+      if (data.buildingName && data.apartment === 'Y') ex += (ex ? ', ' : '') + data.buildingName;
+      if (ex) addr += ' (' + ex + ')';
+     }
+     return addr;
+    },
+    open(opt) {
+     opt = opt || {};
+     const set = (id, v) => { const el = id && document.getElementById(id); if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); } };
+     const pc = new daum.Postcode({
+      oncomplete: data => {
+       const addr = this.address(data, opt.extra);
+       set(opt.zip, data.zonecode);
+       set(opt.addr, addr);
+       if (opt.detail) { const d = document.getElementById(opt.detail); if (d) d.focus(); }
+       if (typeof opt.onSelect === 'function') opt.onSelect(data, addr);
+      }
+     });
+     if (opt.popup) pc.open({popupName: 'postcodePopup'}); else pc.open();
+    }
+   };
+  </script>
+</th:block>

@@ -1,10 +1,421 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>기타소득원천징수영수증</title>
-</head>
-<body>
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 기타소득원천징수영수증 (원본 w_j4012) — 메뉴코드 wm_etcinc_receipt -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .rc-top { flex: 0 0 auto; margin-bottom: 5px; }
+    .rc-list, .rc-detail { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+    .rc-list .container-fluid, .rc-detail .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .rc-list #grid, .rc-detail #monthly, .rc-detail #yearly { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .rc-top .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .rc-top .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .rc-top .search-wrap dl dt, .rc-top .search-wrap dl dt label { white-space: nowrap; }
+    .rc-top .rc-ym { display: flex; align-items: center; gap: 4px; }
+    .rc-top .rc-ym input { width: 70px !important; text-align: center; }
+    .rc-top .rc-ym select { width: 70px !important; }
+    .rc-top select.rc-prt { width: 100px !important; }
+    .rc-top input[type=date] { width: 140px !important; }
+    .rc-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .rc-btns .btn { white-space: nowrap; }
+    .rc-chks { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; height: 34px; }
+    .be-chk { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 400; white-space: nowrap; }
+    .be-chk input[type="checkbox"] {
+        -webkit-appearance: auto !important; -moz-appearance: auto !important; appearance: auto !important;
+        flex: 0 0 16px !important; width: 16px !important; height: 16px !important;
+        min-width: 16px !important; max-width: 16px !important; min-height: 16px !important;
+        margin: 0 !important; padding: 0 !important;
+        border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+        vertical-align: middle !important; accent-color: #2563eb;
+    }
+    .be-chk input[type="checkbox"]::before, .be-chk input[type="checkbox"]::after { content: none !important; display: none !important; }
+    .rc-who { margin: 0 0 8px; font-size: 13px; color: #475569; }
+    .rc-who b { color: #2563eb; }
+    .rc-tabs { display: flex; gap: 3px; list-style: none; margin: 0 0 8px; padding: 0; border-bottom: 1px solid #c9d1dc; }
+    .rc-tabs li a { display: inline-flex; padding: 7px 16px; margin-bottom: -1px; border: 1px solid #d3d9e2; border-radius: 5px 5px 0 0;
+                    background: #eef1f5; color: #222; font-size: 13px; cursor: pointer; }
+    .rc-tabs li.on a { background: #fff; border-bottom-color: #fff; box-shadow: inset 0 2px 0 #2b5fc4; font-weight: 700; }
+    .rc-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+    .rc-pane.on { display: flex; }
+    /* 출력 미리보기 팝업 (사업별세출내역과 같은 모양) */
+    .report-popup { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; }
+    .report-popup .report-toolbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; flex: 0 0 auto; }
+    .report-popup .report-toolbar .btn { margin-left: 6px; }
+    .report-popup .report-toolbar .nav-group .btn:first-child { margin-left: 0; }
+    .report-popup .report-toolbar .page-info { margin-left: 14px; font-size: 13px; font-weight: 600; }
+    .report-popup .report-toolbar .btn[disabled] { opacity: .45; cursor: default; }
+    .report-popup .report-viewport { flex: 1 1 auto; overflow: auto; background: #e9ebef; border: 1px solid #d5d9e0; padding: 8px; }
+    .report-popup .report-scale { margin: 0 auto; }
+    .report-popup #reportFrame { border: 0; background: #fff; display: block; transform-origin: top left; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  </style>
 
-</body>
+  <div class="layout-contents">
+    <!-- 조회조건 (원본 d_j4012_condition + 신고서제출일) -->
+    <section class="section rc-top">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cAcumy">기준연월</label></dt>
+            <dd class="rc-ym"><input class="form-control2" id="cAcumy" type="text" maxlength="4"/>
+              <select class="form-control2" id="cAcumm"></select></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="rc-chks">
+              <label class="be-chk"><input id="cRpt1" type="checkbox"/><span>발행자보고용</span></label>
+              <label class="be-chk"><input id="cRpt2" type="checkbox"/><span>발행자보관용</span></label>
+              <label class="be-chk"><input id="cRpt3" type="checkbox" checked/><span>소득자보관용</span></label>
+              <label class="be-chk"><input id="cYearly" type="checkbox" checked/><span>년간조회</span></label>
+            </dd></dl>
+          <dl><dt><label for="cRptDate">신고서제출일</label></dt>
+            <dd><input class="form-control2" id="cRptDate" type="date"/></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="rc-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+            </dd></dl>
+        </div>
+      </div>
+    </section>
+
+    <div style="display: flex; gap: 5px; flex: 1 1 auto; min-height: 0;">
+      <!-- 왼쪽 : 소득자 목록 (d_j4012_list) -->
+      <section class="section rc-list" style="width: 36%;">
+        <div class="container-fluid">
+          <div id="grid"></div>
+          <div class="et-foot"><span id="gridCount"></span></div>
+        </div>
+      </section>
+      <!-- 오른쪽 : 월별 (d_j4012_preview) · 연간 (d_j4012_preview4) -->
+      <section class="section rc-detail" style="width: 64%;">
+        <div class="container-fluid">
+          <p class="rc-who" id="who"></p>
+          <ul class="rc-tabs"><li class="on" data-p="pMonth"><a>월별</a></li><li data-p="pYear"><a>연간</a></li></ul>
+          <div class="rc-pane on" id="pMonth"><div id="monthly"></div></div>
+          <div class="rc-pane" id="pYear"><div id="yearly"></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const num = v => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+   // 원본 d_j4012_list 식 : 상호 = 명칭 없으면 성명 / 등록번호 = 사업자번호 없으면 주민번호
+   const regno = r => {
+    const s = digits(r.saupnum);
+    if (s) return s.length === 10 ? s.slice(0, 3) + '-' + s.slice(3, 5) + '-' + s.slice(5) : r.saupnum;
+    const d = digits(r.rnum); return d.length === 13 ? d.slice(0, 6) + '-' + d.slice(6) : (r.rnum || '');
+   };
+   // 원본처럼 0 은 빈칸으로
+   const Z = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');
+   const NUMK = ['paysum', 'usepay', 'taxrate', 'incotax', 'rtax', 'nttax', 'taxdel'];
+
+
+   // ── 기타소득 원천징수영수증 양식 (원본 d_j4012_1_print, A4 세로, 지급 32줄) ──
+   //  블록마다 표를 따로 두고 칸 너비를 mm 로 정해 PB 양식과 같은 비율로 (항목 이름이 줄바꿈 · 잘림 없이)
+   const Form = (() => {
+    const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    const n0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');
+    const saup = v => { const d = digits(v); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5) : (v || ''); };
+    const rrn = v => { const d = digits(v); return d.length === 13 ? d.slice(0, 6) + '-' + d.slice(6) : (v || ''); };
+    const sendTxt = s => s.length === 8 ? s.slice(0, 4) + ' 년 ' + s.slice(4, 6) + ' 월 ' + s.slice(6) + ' 일' : '';
+    // 원본 9번 칸 글자 배치 (5줄)
+    const INC = [
+     [['68', '비과세 기타소득'], ['69', '분리과세 기타소득'], ['63', '소기업소상공인공제부금 해지 소득']],
+     [['60', '필요경비 없는 기타소득(61, 63 제외)'], ['61', '주식매수선택권 행사이익'], ['64', '서화, 골동품 양도소득']],
+     [['71', '상금 및 부상'], ['72', '광업권 등'], ['73', '지역권 등'], ['74', '주택입주지체상금']],
+     [['75', '원고료 등'], ['75', '강연료 등']],
+     [['62', '그 밖에 필요경비 있는 기타소득(64,68,69,71~76 제외)']]
+    ];
+    const css = `
+     @page { size: A4 portrait; margin: 7mm; }
+     * { box-sizing: border-box; }
+     body { margin: 0; font-family: '굴림', Gulim, 'Malgun Gothic', sans-serif; font-size: 9pt; color: #000; background: #fff; }
+     .pg { width: 196mm; margin: 0 auto; page-break-after: always; }
+     .pg:last-child { page-break-after: auto; }
+     table.f { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: -1px; }
+     table.f td { border: 1px solid #000; padding: 0 1.2mm; height: 6mm; vertical-align: middle; white-space: nowrap; overflow: hidden; }
+     table.f td.lb { letter-spacing: -.2px; }
+     .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
+     .hd { display: flex; align-items: center; gap: 3mm; border: 1px solid #000; padding: 2mm; }
+     .hd table.box { border-collapse: collapse; }
+     .hd table.box td { border: 1px solid #000; padding: 0 1.5mm; height: 7mm; font-size: 9pt; }
+     .hd .yr { width: 30mm; flex: 0 0 30mm; } .hd .gb { width: 42mm; flex: 0 0 42mm; table-layout: fixed; }
+     .hd .ttl { flex: 1 1 auto; text-align: center; }
+     .t1 { font-size: 15pt; font-weight: 700; letter-spacing: 1px; line-height: 1.6; white-space: nowrap; }
+     .t2 { font-size: 10pt; font-weight: 700; margin-top: 1mm; }
+     .sm { font-size: 7.5pt; line-height: 1.15; white-space: normal !important; }
+     .top { display: flex; justify-content: space-between; font-size: 8pt; margin-bottom: 1mm; }
+     table.d td { height: 4.8mm; font-size: 8.5pt; }
+     table.d thead td { white-space: normal; line-height: 1.15; font-size: 8.5pt; }
+     .inc { white-space: normal !important; line-height: 1.55; padding: 1mm 2mm !important; }
+     .inc span { margin-right: 4mm; } .inc i { font-style: normal; display: inline-block; width: 3.5mm; text-align: center; font-weight: 700; }
+     .foot td { border-top: 0 !important; }`;
+    const doc = (body, frame) => `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>기타소득 원천징수영수증</title><style>${css}${frame ? 'body{padding:7mm}' : ''}</style></head><body>${body}</body></html>`;
+    const page = (p, tn, send) => {
+     const h = p.head || {};
+     const first = p.lines[1] || h;
+     const own = tn === '(소득자보관용)';
+     const inc = (Object.values(p.lines).find(l => l.incclafi) || {}).incclafi || '';
+     const incHtml = INC.map(line => line.map(x => '<span><i>' + (x[0] === inc ? '√' : '') + '</i>' + x[0] + ' ' + e(x[1]) + '</span>').join('')).join('<br>');
+     let rows = '';
+     for (let i = 1; i <= 32; i++) {
+      const l = p.lines[i], d = l ? digits(l.paydate) : '', b = l ? digits(l.paybasic) : '';
+      rows += `<tr><td class="c">${d.slice(0, 4)}</td><td class="c">${d.slice(4, 6)}</td><td class="c">${d.slice(6, 8)}</td>
+       <td class="c">${b.slice(0, 4)}</td><td class="c">${b.slice(4, 6)}</td>
+       <td class="r">${l ? n0(l.paysum) : ''}</td><td class="r">${l ? n0(l.usepay) : ''}</td><td></td>
+       <td class="r">${l ? n0(l.taxrate) + ' %' : ''}</td><td class="r">${l ? n0(l.incotax) : ''}</td>
+       <td class="r">${l ? n0(l.rtax) : ''}</td><td class="r">${l ? n0(l.nttax) : ''}</td>
+       <td class="r">${l ? n0(Number(l.paysum || 0) - (Number(l.incotax || 0) + Number(l.rtax || 0) + Number(l.nttax || 0))) : ''}</td></tr>`;
+     }
+     return `<div class="pg">
+      <div class="top"><span>[별지 제23호 서식(2)] (2016.3.16 개정)</span><span>(5쪽 중 제5쪽)</span></div>
+      <!-- 제목 블록 : PB 처럼 바깥 테두리 안에 왼쪽 귀속연도 상자 · 가운데 제목(칸 없음) · 오른쪽 소득자 구분 상자 -->
+      <div class="hd">
+       <table class="box yr"><tr><td class="c">귀속<br>연도</td><td class="c">${e(digits(first.paydate).slice(0, 4))} 년</td></tr></table>
+       <div class="ttl">
+        <div class="t1">[ V ] 거주자의 기타소득 원천징수영수증</div>
+        <div class="t1">[ &nbsp;&nbsp;&nbsp; ] 거주자의 기타소득 지급명세서</div>
+        <div class="t2">( [ ${own ? 'V' : '&nbsp;&nbsp;'} ] 소득자 보관용 &nbsp;&nbsp;&nbsp; [ ${own ? '&nbsp;&nbsp;' : 'V'} ] 발행자 보관용 )</div>
+       </div>
+       <table class="box gb"><colgroup><col style="width:22mm"><col></colgroup>
+        <tr><td class="c" colspan="2" style="height:7mm">소득자 구분</td></tr>
+        <tr><td class="c" style="height:9mm">내 · 외국인</td>
+            <td class="c sm">내국인 ${h.foreryn === '2' ? '1' : '<b>√</b>'}<br>외국인 ${h.foreryn === '2' ? '<b>√</b>' : '9'}</td></tr>
+       </table>
+      </div>
+      <table class="f"><colgroup><col style="width:14mm"><col style="width:36mm"><col style="width:32mm"><col style="width:34mm"><col><col style="width:14mm"><col style="width:24mm"></colgroup>
+       <tr><td class="c" rowspan="2">징 수<br>의무자</td><td class="lb">1.사업자등록번호</td><td>${e(saup(h.b_saupnum))}</td>
+           <td class="lb">2.법인명 또는 상호</td><td>${e(h.compnm)}</td><td class="lb">3.성명</td><td>${e(h.prenm)}</td></tr>
+       <tr><td class="lb">4.주민(법인)등록번호</td><td>${e(rrn(h.corpnum))}</td>
+           <td class="lb">5.소재지 또는 주소</td><td colspan="3">${e(((h.adresa || '') + ' ' + (h.adresb || '')).trim())}</td></tr>
+       <tr><td class="c" rowspan="2">소득자</td><td class="lb">6.성 명</td><td colspan="2">${e(h.comname || h.pername)}</td>
+           <td class="lb">7.주민(사업자)등록번호</td><td colspan="2">${e(digits(h.saupnum) ? saup(h.saupnum) : rrn(h.rnum))}</td></tr>
+       <tr><td class="lb">8.주 소</td><td colspan="5">${e(((h.comaddr1 || '') + ' ' + (h.comaddr2 || '')).trim())}</td></tr>
+      </table>
+      <table class="f"><colgroup><col style="width:30mm"><col></colgroup>
+       <tr><td class="c sm" style="font-size:8.5pt">9. 소득구분<br>코드<br><br>해당코드에<br>√ 표시</td><td class="inc">${incHtml}</td></tr>
+      </table>
+      <table class="f d"><colgroup>
+        <col style="width:9mm"><col style="width:6mm"><col style="width:6mm"><col style="width:9mm"><col style="width:6mm">
+        <col style="width:20mm"><col style="width:18mm"><col style="width:19mm"><col style="width:14mm">
+        <col style="width:21mm"><col style="width:23mm"><col style="width:20mm"><col></colgroup>
+       <thead>
+        <tr><td class="c" colspan="3">10.지급<br>년월일</td><td class="c" colspan="2">11.귀속<br>년월</td>
+            <td class="c" rowspan="2">12.지급총액</td><td class="c" rowspan="2">13.필요경비</td><td class="c" rowspan="2">14.소득경비</td>
+            <td class="c" rowspan="2">15.세율</td><td class="c" colspan="4">원 천 징 수 세 액</td></tr>
+        <tr><td class="c">연</td><td class="c">월</td><td class="c">일</td><td class="c">연</td><td class="c">월</td>
+            <td class="c">16.소득세</td><td class="c">17.지방소득세</td><td class="c">18.농어촌<br>특별세</td><td class="c">19.계</td></tr>
+       </thead>
+       <tbody>${rows}</tbody>
+      </table>
+      <table class="f foot"><colgroup><col><col style="width:60mm"></colgroup>
+       <tr><td style="border-right:0;border-bottom:0;height:9mm">&nbsp;위의 원천징수세액(수입금액)을 정히 영수(지급)합니다.</td><td class="c" style="border-left:0;border-bottom:0">${e(sendTxt(send))}</td></tr>
+       <tr><td colspan="2" class="r" style="border-bottom:0;height:8mm">징수(보고)의무자 &nbsp;${e(h.compnm)}&nbsp; (서명 또는 인) &nbsp;</td></tr>
+       <tr><td colspan="2" style="height:8mm">&nbsp;${e(h.comname || h.pername)} &nbsp;귀하</td></tr>
+      </table></div>`;
+    };
+    return {doc, page};
+   })();
+
+   class EtcReceiptPage {
+    constructor() {
+     this.url = '/api/payroll/etcinc_receipt';
+     this.cond = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'etcinc_receipt', countEl: '#gridCount', emptyText: '[검색]을 누르세요.',
+      columns: [
+       {key: '_name', header: '상호', width: '1*', readOnly: true},
+       {key: '_regno', header: '등록번호', width: 140, align: 'center', readOnly: true},
+       {key: 'printchk', header: '인쇄', width: 60, type: 'check'}
+      ],
+      onSelect: row => this.onPerson(row)
+     });
+     // 원본 d_j4012_preview — 소득금액 · 법인세는 원본도 비어 있음, 계 = 지급액 - (소득세 + 주민세 + 농특세)
+     this.monthly = new EditTable('#monthly', {
+      saveKey: 'etcinc_receipt_m', readOnly: true, emptyText: '', selectFirst: false, footerLabel: '계', footerLabelKey: '_pm',
+      columns: [
+       {key: '_no', header: '순서', width: 50, align: 'center'},
+       {key: '_pm', header: '지급월', width: 60, align: 'center'},
+       {key: '_pd', header: '지급일', width: 60, align: 'center'},
+       {key: 'paysum', header: '지급총액', width: '1*', format: Z, align: 'right', sum: true},
+       {key: 'usepay', header: '필요경비', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_inc', header: '소득금액', width: 80},
+       {key: 'taxrate', header: '세율(%)', width: 70, format: Z, align: 'right', sum: true},
+       {key: 'incotax', header: '소득세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_corp', header: '법인세', width: 70},
+       {key: 'rtax', header: '주민세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: 'nttax', header: '농어촌특별세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_net', header: '계', width: '1*', format: Z, align: 'right', sum: true}
+      ]
+     });
+     // 원본 d_j4012_preview4 : 귀속연도별 합계
+     this.yearly = new EditTable('#yearly', {
+      saveKey: 'etcinc_receipt_y', readOnly: true, emptyText: '', selectFirst: false, footerLabel: '계',
+      columns: [
+       {key: 'paybasic', header: '귀속년', width: 80, align: 'center'},
+       {key: 'paysum', header: '지급총액', width: '1*', format: Z, align: 'right', sum: true},
+       {key: 'usepay', header: '필요경비', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_inc', header: '소득금액', width: 80},
+       {key: 'incotax', header: '소득세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_corp', header: '법인세', width: 70},
+       {key: 'rtax', header: '주민세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: 'nttax', header: '농어촌특별세', width: '1*', format: Z, align: 'right', sum: true},
+       {key: '_net', header: '계', width: '1*', format: Z, align: 'right', sum: true}
+      ]
+     });
+    }
+
+    init() {
+     const t = new Date();
+     // 원본 open : 기준연월 = 작년 12월, 신고서제출일 = 오늘
+     $('#cAcumy').val(t.getFullYear() - 1);
+     $('#cAcumm').html(Array.from({length: 12}, (_, i) => String(i + 1).padStart(2, '0')).map(m => '<option value="' + m + '">' + m + '</option>').join('')).val('12');
+     $('#cRptDate').val(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'));
+     $('.rc-tabs li').on('click', function () {
+      $('.rc-tabs li').removeClass('on'); $(this).addClass('on');
+      $('.rc-pane').removeClass('on'); $('#' + $(this).data('p')).addClass('on');
+     });
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => this.excel());
+     $('#cAcumy').on('keydown', e => { if (e.key === 'Enter') this.search(); });
+     $('#cAcumy, #cAcumm, #cYearly').on('change', () => this.clear());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    clear() { this.cond = null; this.grid.setData([]); this.monthly.setData([]); this.yearly.setData([]); $('#who').text(''); }
+
+    params() { return {acumy: $('#cAcumy').val().trim(), acumm: $('#cAcumm').val(), yearly: $('#cYearly').is(':checked') ? '1' : '0'}; }
+
+    // 원본 ue_retrieve
+    search() {
+     const p = this.params();
+     if (digits(p.acumy).length !== 4) { Alert.alert('확인', '기준연월을 입력하십시오.'); $('#cAcumy').focus(); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', p, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      const list = (res && res.data) || [];
+      list.forEach(r => { r._name = r.comname ? r.comname : (r.pername || ''); r._regno = regno(r); r.printchk = '1'; });
+      this.cond = p;
+      this.monthly.setData([]); this.yearly.setData([]); $('#who').text('');
+      this.grid.setData(list);
+      if (!list.length) Alert.alert('확인', '기준연도에 등록된 기타소득자가 없습니다.');
+     });
+    }
+
+    // 원본 dw_2 RowFocusChanged : 월별은 조회 기간, 연간은 기간 없이
+    onPerson(row) {
+     if (!row || !this.cond) return;
+     const prep = list => list.forEach((r, i) => { NUMK.forEach(k => r[k] = num(r[k])); r._net = r.paysum - (r.incotax + r.rtax + r.nttax); r._no = i + 1; });
+     AjaxUtil.getAsyncData(this.url + '/monthly', Object.assign({seq: row.seq}, this.cond), res => {
+      const list = (res && res.data) || [];
+      prep(list);
+      list.forEach(r => { const d = digits(r.paydate); r._pm = d.slice(4, 6); r._pd = d.slice(6, 8); });
+      this.monthly.setData(list);
+     });
+     AjaxUtil.getAsyncData(this.url + '/yearly', {seq: row.seq}, res => {
+      const list = (res && res.data) || [];
+      prep(list);
+      this.yearly.setData(list);
+     });
+     $('#who').html('<b>' + row._name + '</b> (' + row._regno + ')');
+    }
+
+
+    // ── 인쇄 (원본 ue_print_retrieve) : 사람별 지급일 순 32줄마다 한 장, 고른 발행구분마다 한 벌 ──
+    //  원본은 칸 번호에 32로 나눈 나머지가 아니라 순번을 그대로 써서 33번째 지급부터 빠졌음 → 다음 장으로 이어 찍음
+    print() {
+     if (!this.cond) { Alert.alert('확인', '먼저 조회하십시오.'); return; }
+     const types = [['#cRpt1', '(발행자보고용)'], ['#cRpt2', '(발행자보관용)'], ['#cRpt3', '(소득자보관용)']].filter(x => $(x[0]).is(':checked')).map(x => x[1]);
+     if (!types.length) { Alert.alert('확인', '발행구분을 선택하십시오.'); return; }
+     const seqs = this.grid.getData().filter(r => r.printchk === '1' || r.printchk === 1 || r.printchk === true).map(r => r.seq);
+     if (!seqs.length) { Alert.alert('확인', '선택된 자료가 없습니다.'); return; }
+     AjaxUtil.postJsonData(this.url + '/print', Object.assign({seqs}, this.cond), res => {
+      if (!res || !res.success) { Alert.alert('확인', (res && res.message) || '조회 중 오류가 발생했습니다.'); return; }
+      const rows = res.data || [];
+      if (!rows.length) { Alert.alert('확인', '사원 자료가 존재하지 않습니다.'); return; }
+      const pages = []; let page = null, gid = 0, prev = null;
+      rows.forEach(r => {
+       gid = r.seq === prev ? gid + 1 : 1; prev = r.seq;
+       const slot = (gid - 1) % 32 + 1;
+       if (slot === 1) { page = {head: r, lines: {}}; pages.push(page); }
+       page.lines[slot] = r;
+      });
+      const send = digits($('#cRptDate').val());
+      this.rpt = {html: [], no: 1};
+      types.forEach(tn => pages.forEach(p => this.rpt.html.push(Form.page(p, tn, send))));
+      this.rptOpen();
+     });
+    }
+
+    rptOpen() {
+     if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
+     const $c = $(`<div class="content_wrap popup report-popup">
+       <div class="report-toolbar">
+        <span class="nav-group">
+         <button class="btn btn-delete" id="btnRptFirst" type="button">|◀ 처음</button>
+         <button class="btn btn-delete" id="btnRptPrev" type="button">◀ 이전</button>
+         <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
+         <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
+         <span class="page-info" id="rptPageInfo"></span>
+        </span>
+        <span class="act-group">
+         <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
+         <button class="btn btn-delete" id="btnReportClose" type="button">닫기</button>
+        </span>
+       </div>
+       <div class="report-viewport"><div class="report-scale"><iframe id="reportFrame" scrolling="no"></iframe></div></div>
+      </div>`);
+     this.rptPopup = new PopupDraggable('기타소득 원천징수영수증');
+     this.rptPopup.open({width: 1000, height: 760, $content: $c});
+     $('#btnRptFirst').on('click', () => this.rptShow(1));
+     $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
+     $('#btnRptNext').on('click', () => this.rptShow(this.rpt.no + 1));
+     $('#btnRptLast').on('click', () => this.rptShow(this.rpt.html.length));
+     $('#btnReportPrint').on('click', () => this.rptPrint());
+     $('#btnReportClose').on('click', () => { if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; } });
+     this.rptShow(1);
+    }
+
+    rptShow(no) {
+     const r = this.rpt, n = r.html.length;
+     no = Math.max(1, Math.min(no, n)); r.no = no;
+     const fdoc = $('#reportFrame')[0].contentWindow.document;
+     fdoc.open(); fdoc.write(Form.doc(r.html[no - 1], true)); fdoc.close();
+     $('#rptPageInfo').text('페이지 : ' + no + ' (' + n + ')');
+     $('#btnRptFirst, #btnRptPrev').prop('disabled', no === 1);
+     $('#btnRptNext, #btnRptLast').prop('disabled', no === n);
+     const mm = 96 / 25.4, w = 210 * mm, hh = 297 * mm;
+     const s = Math.min(($('.report-viewport').innerWidth() - 24) / w, 1);
+     $('#reportFrame').css({width: w + 'px', height: hh + 'px', transform: 'scale(' + s + ')'});
+     $('.report-scale').css({width: (w * s) + 'px', height: (hh * s) + 'px'});
+     $('.report-viewport').scrollTop(0);
+    }
+
+    rptPrint() {
+     const w = window.open('', '_blank', 'width=1024,height=768');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(Form.doc(this.rpt.html.join(''), false)); w.document.close();
+     w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+
+    excel() {
+     const g = $('.rc-tabs li.on').data('p') === 'pYear' ? this.yearly : this.monthly;
+     if (!g.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+     const cur = this.grid.current();
+     g.exportXlsx('기타소득원천징수_' + (cur ? cur._name : ''));
+    }
+   }
+
+   const page = new EtcReceiptPage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
 </html>

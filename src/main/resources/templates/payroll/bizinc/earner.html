@@ -237,7 +237,7 @@
 <th:block layout:fragment="scripts">
   <script th:src="@{/js/common/edit-table.js}"></script>
   <script th:src="@{/js/common/edit-table-custom.js}"></script>
-  <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <th:block th:replace="~{common/postcode :: postcode}"></th:block>
   <script type="text/javascript">
    // 원본 jobclafi 코드표 (42 없음). 원본 화면처럼 두 줄로 놓는다
    const JOBS = [
@@ -526,13 +526,7 @@
     // 우편번호 찾기
     findZip(zipId, addrId, addr2Id) {
      if ($('#' + zipId).prop('disabled')) return;
-     new daum.Postcode({
-      oncomplete: data => {
-       $('#' + zipId).val(data.zonecode);
-       $('#' + addrId).val(data.roadAddress || data.jibunAddress);
-       $('#' + addr2Id).focus();
-      }
-     }).open();
+     PostcodeUtil.open({zip: zipId, addr: addrId, detail: addr2Id});   // 공통 모듈 (common/postcode)
     }
 
     // ── 계좌현황 ────────────────────────────

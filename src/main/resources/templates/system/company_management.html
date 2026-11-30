@@ -311,7 +311,7 @@
   <th:block th:replace="common/ax5_uploader :: ax5_uploader"></th:block>
   <th:block th:replace="common/upload_one_image_box :: upload_one_image_box"></th:block>
   <th:block th:replace="common/popup_select_user_code :: popup_select_user_code"></th:block>
-  <script src="//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <th:block th:replace="~{common/postcode :: postcode}"></th:block>
   <script>
     var popupWindow;
 

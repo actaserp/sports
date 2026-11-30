@@ -1,10 +1,232 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>사업소득급여대장</title>
-</head>
-<body>
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 사업소득 급여대장 (원본 w_j3014) — 메뉴코드 wm_bizinc_ledger -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .lg-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .lg-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .lg-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .lg-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .lg-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .lg-main .search-wrap select { width: 150px !important; }
+    .lg-btns { display: flex; gap: 6px; }
+    .lg-btns .btn { white-space: nowrap; }
 
-</body>
+    /* 출력 미리보기 팝업 (사업별세출내역과 같은 모양) */
+    .report-popup { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; }
+    .report-popup .report-toolbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; flex: 0 0 auto; }
+    .report-popup .report-toolbar .btn { margin-left: 6px; }
+    .report-popup .report-toolbar .nav-group .btn:first-child { margin-left: 0; }
+    .report-popup .report-toolbar .page-info { margin-left: 14px; font-size: 13px; font-weight: 600; }
+    .report-popup .report-toolbar .orient-sel { margin-left: 10px; height: 30px; font-size: 13px; }
+    .report-popup .report-toolbar .btn[disabled] { opacity: .45; cursor: default; }
+    .report-popup .report-viewport { flex: 1 1 auto; overflow: auto; background: #e9ebef; border: 1px solid #d5d9e0; padding: 8px; }
+    .report-popup .report-scale { margin: 0 auto; }
+    .report-popup #reportFrame { border: 0; background: #fff; display: block; transform-origin: top left; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section lg-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cPaydate">지급일</label></dt>
+            <dd><select class="form-control2" id="cPaydate"></select></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="lg-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const num = v => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+   const fmtDot = v => { const d = digits(v); return d.length === 8 ? d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6) : (v || ''); };
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const n0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');
+
+   // 원본 d_j3014_preview 열 — 지급일 = MID(paydate,5,4), 계 = 지급액 − (소득세 + 주민세), 계 줄은 세율까지 합계 (PB 그대로)
+   const COLS = [
+    {key: '_no', header: 'SEQ', width: 60, align: 'center'},
+    {key: 'comname', header: '사업소득자명', width: '1.4*'},
+    {key: '_pd', header: '지급일', width: 90, align: 'center'},
+    {key: 'paysum', header: '지급총액', width: '1*', format: 'n0', sum: true},
+    {key: 'taxrate', header: '세율(%)', width: 80, format: 'n0', sum: true},
+    {key: 'incotax', header: '소득세', width: '1*', format: 'n0', sum: true},
+    {key: 'rtax', header: '주민세', width: '1*', format: 'n0', sum: true},
+    {key: '_net', header: '계', width: '1*', format: 'n0', sum: true}
+   ];
+
+   class LedgerPage {
+    constructor() {
+     this.url = '/api/payroll/bizinc_ledger';
+     this.spjangnm = '';
+     this.grid = new EditTable('#grid', {
+      saveKey: 'bizinc_ledger', countEl: '#gridCount', readOnly: true, emptyText: '자료가 없습니다.',
+      footerLabel: '계', footerLabelKey: '_pd', columns: COLS
+     });
+    }
+
+    init() {
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => this.excel());
+     $('#cPaydate').on('change', () => this.search());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     AjaxUtil.getAsyncData(this.url + '/paydates', {}, res => {
+      const d = (res && res.data) || {};
+      this.spjangnm = d.spjangnm || '';
+      const list = d.list || [];
+      $('#cPaydate').html(list.map(r => '<option value="' + r.paydate + '">' + fmtDot(r.paydate) + '</option>').join(''));
+      if (list.length) this.search();   // 화면에 들어오면 최근 지급일로 바로 조회
+     });
+    }
+
+    // 조회 (원본 ue_retrieve)
+    search() {
+     const pd = $('#cPaydate').val();
+     if (!pd) { Alert.alert('확인', '지급일을 입력하십시오.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', {paydate: pd}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      const list = (res && res.data) || [];
+      list.forEach((r, i) => {
+       r._no = i + 1;
+       ['paysum', 'taxrate', 'incotax', 'rtax'].forEach(k => r[k] = num(r[k]));
+       r._pd = digits(r.paydate).slice(4, 8);
+       r._net = r.paysum - (r.incotax + r.rtax);
+      });
+      this.grid.setData(list);
+      if (!list.length) Alert.alert('확인', '기준연도에 등록된 사업소득자가 없습니다.');
+     });
+    }
+
+    excel() {
+     if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+     this.grid.exportXlsx('사업소득급여대장_' + $('#cPaydate').val());
+    }
+
+    // ── 인쇄 : 미리보기 팝업 ──────────────────────
+    print() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     this.rpt = {rows, land: false, no: 1};
+     this.rptBuild();
+     if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
+     const $c = $(`<div class="content_wrap popup report-popup">
+       <div class="report-toolbar">
+        <span class="nav-group">
+         <button class="btn btn-delete" id="btnRptFirst" type="button">|◀ 처음</button>
+         <button class="btn btn-delete" id="btnRptPrev" type="button">◀ 이전</button>
+         <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
+         <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
+         <span class="page-info" id="rptPageInfo"></span>
+         <select class="orient-sel" id="rptOrient"><option value="0">세로</option><option value="1">가로</option></select>
+        </span>
+        <span class="act-group">
+         <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
+         <button class="btn btn-delete" id="btnReportClose" type="button">닫기</button>
+        </span>
+       </div>
+       <div class="report-viewport"><div class="report-scale"><iframe id="reportFrame" scrolling="no"></iframe></div></div>
+      </div>`);
+     this.rptPopup = new PopupDraggable('사업소득 급여대장');
+     this.rptPopup.open({width: 1100, height: 700, $content: $c});
+     $('#rptOrient').on('change', e => { this.rpt.land = e.target.value === '1'; this.rptBuild(); this.rptShow(1); });
+     $('#btnRptFirst').on('click', () => this.rptShow(1));
+     $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
+     $('#btnRptNext').on('click', () => this.rptShow(this.rpt.no + 1));
+     $('#btnRptLast').on('click', () => this.rptShow(this.rpt.pages.length));
+     $('#btnReportPrint').on('click', () => this.rptPrint());
+     $('#btnReportClose').on('click', () => { if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; } });
+     this.rptShow(1);
+    }
+
+    // 원본 d_j3014_preview_prt : 제목 · 쪽번호 없이 표만 (머리글은 장마다)
+    // 장 나누기 : 세로 40줄 · 가로 26줄, 「계」 줄은 마지막 장에
+    rptBuild() {
+     const per = this.rpt.land ? 26 : 40, rows = this.rpt.rows, pages = [];
+     for (let i = 0; i < rows.length; i += per) pages.push(rows.slice(i, i + per));
+     if (!pages.length) pages.push([]);
+     this.rpt.pages = pages;
+    }
+
+    pageHtml(lines, no, total) {
+     const all = this.rpt.rows, s = k => all.reduce((a, r) => a + num(r[k]), 0);
+     const body = lines.map(r => `<tr><td class="c">${r._no}</td><td>${esc(r.comname)}</td><td class="c">${esc(r._pd)}</td>
+       <td class="r">${n0(r.paysum)}</td><td class="r">${n0(r.taxrate)}</td><td class="r">${n0(r.incotax)}</td>
+       <td class="r">${n0(r.rtax)}</td><td class="r">${n0(r._net)}</td></tr>`).join('');
+     const foot = no === total ? `<tr class="tot"><td></td><td></td><td class="c">계</td><td class="r">${n0(s('paysum'))}</td>
+       <td class="r">${n0(s('taxrate'))}</td><td class="r">${n0(s('incotax'))}</td><td class="r">${n0(s('rtax'))}</td>
+       <td class="r">${n0(s('_net'))}</td></tr>` : '';
+     return `<div class="pg">
+       <table><colgroup><col style="width:7%"><col style="width:21%"><col style="width:9%"><col style="width:15%"><col style="width:8%"><col style="width:13%"><col style="width:12%"><col style="width:15%"></colgroup>
+        <thead><tr><th rowspan="2">SEQ</th><th rowspan="2">사업소득자명</th><th rowspan="2">지급일</th><th rowspan="2">지급총액</th><th rowspan="2">세율(%)</th><th colspan="3">원천징수세액</th></tr>
+        <tr><th>소득세</th><th>주민세</th><th>계</th></tr></thead>
+        <tbody>${body}${foot}</tbody></table>
+</div>`;
+    }
+
+    docHtml(body, frame) {
+     const land = this.rpt.land;
+     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>사업소득 급여대장</title><style>
+      @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: ${frame ? '10mm' : '0'}; font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 9.5pt; color: #000; background: #fff; }
+      .pg { page-break-after: always; } .pg:last-child { page-break-after: auto; }
+      h1 { text-align: center; font-size: 17pt; letter-spacing: 6px; margin: 0 0 6mm; }
+      .info { display: flex; justify-content: space-between; margin-bottom: 2mm; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #000; padding: 0 1.5mm; height: 6mm; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+      tbody td { height: 6mm; max-height: 6mm; }  /* 줄 높이를 6mm 로 고정 — 장마다 정한 줄 수가 한 장에 들어가게 */
+      tr { page-break-inside: avoid; }
+      th { text-align: center; font-weight: 700; }
+      .c { text-align: center; } .r { text-align: right; } tr.tot td { font-weight: 700; }
+      .pno { text-align: center; margin-top: 3mm; font-size: 9pt; }
+     </style></head><body>${body}</body></html>`;
+    }
+
+    rptShow(no) {
+     const r = this.rpt, n = r.pages.length;
+     no = Math.max(1, Math.min(no, n)); r.no = no;
+     const fdoc = $('#reportFrame')[0].contentWindow.document;
+     fdoc.open(); fdoc.write(this.docHtml(this.pageHtml(r.pages[no - 1], no, n), true)); fdoc.close();
+     $('#rptPageInfo').text('페이지 : ' + no + ' (' + n + ')');
+     $('#btnRptFirst, #btnRptPrev').prop('disabled', no === 1);
+     $('#btnRptNext, #btnRptLast').prop('disabled', no === n);
+     const mm = 96 / 25.4, w = (r.land ? 297 : 210) * mm, h = (r.land ? 210 : 297) * mm;
+     const s = Math.min(($('.report-viewport').innerWidth() - 24) / w, 1);
+     $('#reportFrame').css({width: w + 'px', height: h + 'px', transform: 'scale(' + s + ')'});
+     $('.report-scale').css({width: (w * s) + 'px', height: (h * s) + 'px'});
+     $('.report-viewport').scrollTop(0);
+    }
+
+    rptPrint() {
+     const r = this.rpt, n = r.pages.length;
+     const w = window.open('', '_blank', 'width=1024,height=768');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(this.docHtml(r.pages.map((p, i) => this.pageHtml(p, i + 1, n)).join(''), false)); w.document.close();
+     w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+   }
+
+   const page = new LedgerPage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
 </html>
