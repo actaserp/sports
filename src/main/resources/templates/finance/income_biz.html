@@ -1,0 +1,233 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 사업구분별손익계산서 · 운영성과표 (원본 w_book30 / d_book30 · d_book30_print) — 메뉴코드 fs_income_biz -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .fs-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .fs-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .fs-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .fs-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .fs-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .fs-btns { display: flex; gap: 6px; }
+    .fs-btns .btn { white-space: nowrap; }
+    #grid td.fs-nm { white-space: pre; }
+    #grid tr.fs-b td { font-weight: 700; }
+    #grid tr.fs-inc td { color: #1F4E8C; font-weight: 700; }
+
+    /* 출력 미리보기 팝업 */
+    .report-popup { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; }
+    .report-popup .report-toolbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; flex: 0 0 auto; }
+    .report-popup .report-toolbar .btn { margin-left: 6px; }
+    .report-popup .report-toolbar .nav-group .btn:first-child { margin-left: 0; }
+    .report-popup .report-toolbar .page-info { margin-left: 14px; font-size: 13px; font-weight: 600; }
+    .report-popup .report-toolbar .orient-sel { margin-left: 10px; height: 30px; font-size: 13px; }
+    .report-popup .report-toolbar .btn[disabled] { opacity: .45; cursor: default; }
+    .report-popup .report-viewport { flex: 1 1 auto; overflow: auto; background: #e9ebef; border: 1px solid #d5d9e0; padding: 8px; }
+    .report-popup .report-scale { margin: 0 auto; }
+    .report-popup #reportFrame { border: 0; background: #fff; display: block; transform-origin: top left; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section fs-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cNto">당기일자</label></dt>
+            <dd><input type="date" id="cNto"></dd></dl>
+          <dl><dt><label for="cBto">전기일자</label></dt>
+            <dd><input type="date" id="cBto"></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="fs-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const amt = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');   // 0 은 빈칸
+   // 화면 표는 0 도 보여준다 (인쇄는 amt : 0 → 빈칸)
+   const amt0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');
+   const ymdKo = d => { d = digits(d); return d.length === 8 ? `${d.slice(0, 4)}년 ${d.slice(4, 6)}월 ${d.slice(6)}일 현재` : ''; };
+   const isoDate = d => { const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+   // 굵게 : 대분류(레벨 0) · 총계 줄
+   const isBold = r => Number(r.acclv) === 0 || ['6000', '8000', '8500', '8700'].includes(r.acccd);
+
+   // 원본 d_book28 : 통합 = 공익목적 + 기타사업
+   const COLS = [
+    {key: 'formnm', header: '과목', width: '2*', cellClass: 'fs-nm'},
+    {key: 'totnamt', header: '통합(당기)', width: '1*', align: 'right', format: amt0},
+    {key: 'ndramt', header: '공익목적사업(당기)', width: '1*', align: 'right', format: amt0},
+    {key: 'ncramt', header: '기타사업(당기)', width: '1*', align: 'right', format: amt0},
+    {key: 'totbamt', header: '통합(전기)', width: '1*', align: 'right', format: amt0},
+    {key: 'bdramt', header: '공익목적사업(전기)', width: '1*', align: 'right', format: amt0},
+    {key: 'bcramt', header: '기타사업(전기)', width: '1*', align: 'right', format: amt0}
+   ];
+
+   class BalancePage {
+    constructor() {
+     this.url = '/api/finance/income_biz';
+     this.res = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_income_biz', countEl: '#gridCount', readOnly: true, emptyText: '자료가 없습니다.',
+      columns: COLS,
+      rowClass: r => isBold(r) ? 'fs-b' : ''
+      // 원본 w_book30 의 dw_1 DoubleClicked 는 주석 처리돼 있어 상세 팝업이 없다
+     });
+    }
+
+    init() {
+     // 원본 open : 당기 = 오늘, 전기 = 작년 12/31
+     const t = new Date();
+     $('#cNto').val(isoDate(t));
+     $('#cBto').val((t.getFullYear() - 1) + '-12-31');
+     // 원본 ItemChanged : 당기일자를 바꾸면 전기일자 = 그 전년도 12/31
+     $('#cNto').on('change', e => { const y = Number(String(e.target.value).slice(0, 4)); if (y) $('#cBto').val((y - 1) + '-12-31'); });
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => this.excel());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    search() {
+     const n = $('#cNto').val(), b = $('#cBto').val();
+     if (!n) { Alert.alert('확인', '당기일자를 입력하세요.'); return; }
+     if (!b) { Alert.alert('확인', '전기일자를 입력하세요.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', {ntodate: n, btodate: b}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.res = (res && res.data) || {};
+      this.grid.setData(this.res.rows || []);
+     });
+    }
+
+    excel() {
+     if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+     this.grid.exportXlsx('사업구분별손익계산서_' + digits($('#cNto').val()));
+    }
+
+    // ── 인쇄 : 미리보기 팝업 (원본 d_book20_print 가로 / d_book20_print_p 세로) ──
+    print() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     this.rpt = {rows, land: true, no: 1};
+     this.rptBuild();
+     if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
+     const $c = $(`<div class="content_wrap popup report-popup">
+       <div class="report-toolbar">
+        <span class="nav-group">
+         <button class="btn btn-delete" id="btnRptFirst" type="button">|◀ 처음</button>
+         <button class="btn btn-delete" id="btnRptPrev" type="button">◀ 이전</button>
+         <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
+         <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
+         <span class="page-info" id="rptPageInfo"></span>
+         <select class="orient-sel" id="rptOrient"><option value="1">가로</option><option value="0">세로</option></select>
+        </span>
+        <span class="act-group">
+         <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
+         <button class="btn btn-delete" id="btnReportClose" type="button">닫기</button>
+        </span>
+       </div>
+       <div class="report-viewport"><div class="report-scale"><iframe id="reportFrame" scrolling="no"></iframe></div></div>
+      </div>`);
+     this.rptPopup = new PopupDraggable('운영성과표');
+     this.rptPopup.open({width: 1100, height: 760, $content: $c});
+     $('#rptOrient').on('change', e => { this.rpt.land = e.target.value === '1'; this.rptBuild(); this.rptShow(1); });
+     $('#btnRptFirst').on('click', () => this.rptShow(1));
+     $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
+     $('#btnRptNext').on('click', () => this.rptShow(this.rpt.no + 1));
+     $('#btnRptLast').on('click', () => this.rptShow(this.rpt.pages.length));
+     $('#btnReportPrint').on('click', () => this.rptPrint());
+     $('#btnReportClose').on('click', () => { if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; } });
+     this.rptShow(1);
+    }
+
+    // 장 나누기 : 줄 높이 6mm 고정, 첫 장은 제목 몫만큼 줄인다
+    rptBuild() {
+     const first = this.rpt.land ? 20 : 34, per = this.rpt.land ? 26 : 40, rows = this.rpt.rows, pages = [];
+     let i = 0;
+     pages.push(rows.slice(0, first)); i = first;
+     for (; i < rows.length; i += per) pages.push(rows.slice(i, i + per));
+     this.rpt.pages = pages;
+    }
+
+    pageHtml(lines, no) {
+     const d = this.res || {};
+     const head = no === 1 ? `<h1>운 영 성 과 표</h1>
+       <div class="term">${d.nterm ? '제 ' + esc(d.nterm) + ' 기 ' : '당기 '}${esc(ymdKo(d.ntodate))}</div><div class="term">${d.bterm ? '제 ' + esc(d.bterm) + ' 기 ' : '전기 '}${esc(ymdKo(d.btodate))}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+     const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt(r.totnamt)}</td><td class="r">${amt(r.ndramt)}</td><td class="r">${amt(r.ncramt)}</td>
+       <td class="r">${amt(r.totbamt)}</td><td class="r">${amt(r.bdramt)}</td><td class="r">${amt(r.bcramt)}</td></tr>`).join('');
+     return `<div class="pg">${head}
+       <table><colgroup><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="3">당 기</th><th colspan="3">전 기</th></tr>
+        <tr><th>통합</th><th>공익목적사업</th><th>기타사업</th><th>통합</th><th>공익목적사업</th><th>기타사업</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    }
+
+    docHtml(body, frame) {
+     const land = this.rpt.land;
+     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>운영성과표</title><style>
+      @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: ${frame ? '10mm' : '0'}; font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 9.5pt; color: #000; background: #fff; }
+      .pg { page-break-after: always; } .pg:last-child { page-break-after: auto; }
+      h1 { text-align: center; font-size: 20pt; letter-spacing: 4px; margin: 0 0 3mm; }
+      .term { text-align: center; font-size: 9.5pt; line-height: 1.5; }
+      .info { display: flex; justify-content: space-between; margin: 3mm 0 2mm; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #000; padding: 0 1.5mm; height: 6mm; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+      tbody td { height: 6mm; max-height: 6mm; }
+      tr { page-break-inside: avoid; }
+      th { text-align: center; font-weight: 700; }
+      td.nm { white-space: pre; }
+      .r { text-align: right; } tr.b td { font-weight: 700; } tr.inc td { font-weight: 700; }
+     </style></head><body>${body}</body></html>`;
+    }
+
+    rptShow(no) {
+     const r = this.rpt, n = r.pages.length;
+     no = Math.max(1, Math.min(no, n)); r.no = no;
+     const fdoc = $('#reportFrame')[0].contentWindow.document;
+     fdoc.open(); fdoc.write(this.docHtml(this.pageHtml(r.pages[no - 1], no), true)); fdoc.close();
+     $('#rptPageInfo').text('페이지 : ' + no + ' (' + n + ')');
+     $('#btnRptFirst, #btnRptPrev').prop('disabled', no === 1);
+     $('#btnRptNext, #btnRptLast').prop('disabled', no === n);
+     const mm = 96 / 25.4, w = (r.land ? 297 : 210) * mm, h = (r.land ? 210 : 297) * mm;
+     const s = Math.min(($('.report-viewport').innerWidth() - 24) / w, 1);
+     $('#reportFrame').css({width: w + 'px', height: h + 'px', transform: 'scale(' + s + ')'});
+     $('.report-scale').css({width: (w * s) + 'px', height: (h * s) + 'px'});
+     $('.report-viewport').scrollTop(0);
+    }
+
+    rptPrint() {
+     const r = this.rpt;
+     const w = window.open('', '_blank', 'width=1024,height=768');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(this.docHtml(r.pages.map((p, i) => this.pageHtml(p, i + 1)).join(''), false)); w.document.close();
+     w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+   }
+
+   const page = new BalancePage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
+</html>

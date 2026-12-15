@@ -130,13 +130,6 @@ public class SlipStatusController {  //전표입력현황
 		HttpServletResponse response) throws Exception {
 
 		try {
-			String html = renderPrint(printType, keys, approvers, fontSize);
-			html = html.replace("&nbsp;", "&#160;");
-
-			// 한글 폰트 적용 CSS 주입
-			String fontOverride = "<style>body { font-family: 'Malgun Gothic', sans-serif; }</style>";
-			html = html.replace("</head>", fontOverride + "</head>");
-
 			String pdfName = FORM_NAMES.getOrDefault(printType, "전표");
 			String filename = URLEncoder.encode(pdfName + ".pdf", StandardCharsets.UTF_8);
 
@@ -144,21 +137,135 @@ public class SlipStatusController {  //전표입력현황
 			response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + filename);
 
 			try (OutputStream os = response.getOutputStream()) {
-				PdfRendererBuilder builder = new PdfRendererBuilder();
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/Hangeuljaemin4-Regular.ttf"), "HangeuljaeMin4");
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NanumMyeongjo-Bold.ttf"), "NanumMyeongjo-Bold");
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/malgun.ttf"), "Malgun Gothic");
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/malgunbd.ttf"), "Malgun Gothic", 700, BaseRendererBuilder.FontStyle.NORMAL, true);
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NotoSansKR-Regular.ttf"), "NotoSansKR");
-				builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NotoSansKR-Bold.otf"), "NotoSansKR", 700, BaseRendererBuilder.FontStyle.NORMAL, true);
-				builder.withHtmlContent(html, null);
-				builder.toStream(os);
-				builder.run();
+				os.write(buildPdf(printType, keys, approvers, fontSize));
 			}
 		} catch (Exception e) {
 			log.error("[SlipPdf] PDF 생성 오류: {}", e.getMessage(), e);
 			response.sendError(500, "PDF 생성 오류");
 		}
+	}
+
+
+	/** 미리보기와 같은 HTML 로 PDF 바이트를 만든다 (PDF 저장 · 전자결재 상신 공용) */
+	public byte[] buildPdf(String printType, String keys, String approvers, Integer fontSize) throws Exception {
+		String html = renderPrint(printType, keys, approvers, fontSize);
+		html = html.replace("&nbsp;", "&#160;");
+		String fontOverride = "<style>body { font-family: 'Malgun Gothic', sans-serif; }</style>";
+		html = html.replace("</head>", fontOverride + "</head>");
+		try (java.io.ByteArrayOutputStream os = new java.io.ByteArrayOutputStream()) {
+			PdfRendererBuilder builder = new PdfRendererBuilder();
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/Hangeuljaemin4-Regular.ttf"), "HangeuljaeMin4");
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NanumMyeongjo-Bold.ttf"), "NanumMyeongjo-Bold");
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/malgun.ttf"), "Malgun Gothic");
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/malgunbd.ttf"), "Malgun Gothic", 700, BaseRendererBuilder.FontStyle.NORMAL, true);
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NotoSansKR-Regular.ttf"), "NotoSansKR");
+			builder.useFont(() -> getClass().getClassLoader().getResourceAsStream("static/font/NotoSansKR-Bold.otf"), "NotoSansKR", 700, BaseRendererBuilder.FontStyle.NORMAL, true);
+			builder.withHtmlContent(html, null);
+			builder.toStream(os);
+			builder.run();
+			return os.toByteArray();
+		}
+	}
+
+	// ═════════════ 전자결재 (상신·취소) · 첨부파일 ═════════════
+
+	@Autowired
+	mes.app.account_management.service.SlipApprovalService slipApprovalService;
+
+	@Autowired
+	mes.app.PaymentList.service.PaymentDetailService paymentDetailService;
+
+	@Autowired
+	mes.app.PaymentList.service.ApprovalFilePDFService approvalFilePDFService;
+
+	private String perid(org.springframework.security.core.Authentication auth) {
+		mes.domain.entity.User user = (mes.domain.entity.User) auth.getPrincipal();
+		return paymentDetailService.getPersonCode(mes.app.common.TenantContext.get(), user.getPersonid());
+	}
+
+	private static String dateKey(String v) { return v == null ? "" : v.replace("-", "").trim(); }
+
+	@GetMapping("/approval/info")
+	public AjaxResult approvalInfo(@RequestParam(value = "spdate", required = false) String spdate,
+	                               @RequestParam(value = "spnum", required = false) String spnum,
+	                               org.springframework.security.core.Authentication auth) {
+		AjaxResult r = new AjaxResult();
+		try { r.data = slipApprovalService.info(dateKey(spdate), spnum, perid(auth)); }
+		catch (Exception e) { log.error("결재정보 조회 오류", e); r.success = false; r.message = e.getMessage(); }
+		return r;
+	}
+
+	@PostMapping("/approval/submit")
+	public AjaxResult approvalSubmit(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> body,
+	                                 org.springframework.security.core.Authentication auth) {
+		AjaxResult r = new AjaxResult();
+		try {
+			String spdate = dateKey(String.valueOf(body.get("spdate")));
+			String spnum = String.valueOf(body.get("spnum")).trim();
+			String printType = body.get("printType") == null ? "" : String.valueOf(body.get("printType"));
+			if (printType.isBlank()) printType = slipApprovalService.defaultPrintType(slipApprovalService.biz());
+			String approvers = body.get("approvers") == null ? null : String.valueOf(body.get("approvers"));
+
+			byte[] pdf = buildPdf(printType, spdate + spnum, approvers, null);
+			String pdfKey = slipApprovalService.submit(spdate, spnum, perid(auth), printType, pdf);
+
+			// NCP 업로드 (PB 의 /appkey 호출) — 전표 PDF, 첨부가 있으면 첨부도
+			StringBuilder warn = new StringBuilder();
+			if (approvalFilePDFService.uploadToNcp(pdfKey, pdf, approvalFilePDFService.getFilenameByKey(pdfKey), "voucher") == null)
+				warn.append("전표 PDF 업로드에 실패했습니다. ");
+			String ak = slipApprovalService.attachKey(spdate, spnum);
+			byte[] atch = approvalFilePDFService.getPdfByKeyForA(ak);
+			if (atch != null && approvalFilePDFService.uploadToNcp(ak, atch, approvalFilePDFService.getFilenameByKeyForA(ak), "attachment") == null)
+				warn.append("첨부파일 업로드에 실패했습니다. ");
+			r.message = warn.toString();
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			r.success = false; r.message = e.getMessage();
+		} catch (Exception e) {
+			log.error("전자결재 상신 오류", e); r.success = false; r.message = "상신 중 오류가 발생했습니다. " + e.getMessage();
+		}
+		return r;
+	}
+
+	@PostMapping("/approval/cancel")
+	public AjaxResult approvalCancel(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> body,
+	                                 org.springframework.security.core.Authentication auth) {
+		AjaxResult r = new AjaxResult();
+		try {
+			slipApprovalService.cancel(dateKey(String.valueOf(body.get("spdate"))), String.valueOf(body.get("spnum")).trim(), perid(auth));
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			r.success = false; r.message = e.getMessage();
+		} catch (Exception e) {
+			log.error("전자결재 취소 오류", e); r.success = false; r.message = "취소 중 오류가 발생했습니다.";
+		}
+		return r;
+	}
+
+	@PostMapping("/attach/save")
+	public AjaxResult attachSave(@RequestParam("spdate") String spdate, @RequestParam("spnum") String spnum,
+	                             @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+		AjaxResult r = new AjaxResult();
+		try {
+			String fn = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+			if (!fn.toLowerCase().endsWith(".pdf")) throw new IllegalArgumentException("PDF 파일만 첨부할 수 있습니다.");
+			byte[] data = file.getBytes();
+			String key = slipApprovalService.saveAttach(dateKey(spdate), spnum.trim(), fn, data);
+			// PB wf_filesave 의 /appkey 호출 → 첨부 NCP 업로드
+			if (approvalFilePDFService.uploadToNcp(key, data, fn, "attachment") == null)
+				r.message = "첨부는 저장했지만 업로드에 실패했습니다.";
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			r.success = false; r.message = e.getMessage();
+		} catch (Exception e) {
+			log.error("첨부 저장 오류", e); r.success = false; r.message = "첨부 저장 중 오류가 발생했습니다.";
+		}
+		return r;
+	}
+
+	@PostMapping("/attach/delete")
+	public AjaxResult attachDelete(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> body) {
+		AjaxResult r = new AjaxResult();
+		try { slipApprovalService.deleteAttach(dateKey(String.valueOf(body.get("spdate"))), String.valueOf(body.get("spnum")).trim()); }
+		catch (Exception e) { log.error("첨부 삭제 오류", e); r.success = false; r.message = "첨부 삭제 중 오류가 발생했습니다."; }
+		return r;
 	}
 
 	/** 미리보기 · 인쇄 · PDF 가 같은 HTML 을 쓰도록 한곳에서 만든다. */

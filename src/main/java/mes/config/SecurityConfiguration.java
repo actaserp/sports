@@ -83,11 +83,13 @@ public class SecurityConfiguration {
                                 // 정적 리소스
                                 "/resource/**", "/img/**", "/images/**", "/js/**", "/css/**",
                                 "/assets_mobile/**", "/font/**", "/robots.txt", "/favicon.ico",
+                                // 앱 설치(PWA) : 로그인 전에도 받아야 한다 (2026-12-09)
+                                "/manifest.json", "/sw.js",
                                 // PDA 관련
                                 "/pda/login", "/pda/app/version/**", "/pda/**",
                                 // API 및 외부 연동
                                 "/useridchk/**", "/user-auth/**", "/user-auth/save",
-                                "/popbill/webhook", "/api/transaction/input/**",
+                                "/popbill/webhook",
                                 "/api/das_device", "/authentication/**", "/api/common/**",
 																// 전자결재
 																"/appkey/**"

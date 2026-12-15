@@ -29,7 +29,7 @@ public class WebMvcConfig implements WebMvcConfigurer{
 
                         // 3. 외부 연동 및 예외 API
                         "/useridchk/**", "/user-auth/**", "/popbill/webhook",
-                        "/api/transaction/input/**", "/api/das_device", "/authentication/**",
+                        "/api/das_device", "/authentication/**",
 
                         // 4. PDA 관련
                         "/pda/**", 

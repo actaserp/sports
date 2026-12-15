@@ -25,6 +25,9 @@ public class SlipEntryService {
 	@Autowired
 	SqlRunner sqlRunner;
 
+	@Autowired
+	SlipApprovalService slipApprovalService;
+
 
 	public List<Map<String, Object>> getBusim(String busim) {
 		MapSqlParameterSource param = new MapSqlParameterSource();
@@ -404,13 +407,8 @@ public class SlipEntryService {
 			throw new IllegalArgumentException("변경할 전표를 찾을 수 없습니다.");
 		}
 
-		// appnum 에 spdate + spnum + spjangcd 가 그대로 박히고 외부 결재 서버도 같은 키를 쓴다.
-		// 일자를 바꾸면 결재 건과 전표의 연결이 끊어지므로 상신 전 또는 반려(131) 만 허용한다.
-		// appgubun : 001 결재상신 / 101 결재 / 111 결재중 / 121 참조 / 131 반려 / 301 전결
-		String appgubun = head.get("appgubun") == null ? "" : String.valueOf(head.get("appgubun")).trim();
-		if (!isBlank(appgubun) && !"131".equals(appgubun)) {
-			throw new IllegalStateException("결재가 진행 중인 전표는 일자를 변경할 수 없습니다. 결재를 취소한 뒤 변경하세요.");
-		}
+		// PB 전표일자변경 : 결재 칸을 비우고 상신(001) 상태의 결재문서만 지운다 (진행중·완료 문서는 남김)
+		slipApprovalService.clearOnDateChange(custcd, spjangcd, oldSpdate, spnum);
 
 		// ── 대상 일자에서 쓸 전표번호 결정 ──
 		// 번호는 월 단위 유니크라, 같은 달 안의 이동이면 충돌이 생길 수 없다.

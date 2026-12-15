@@ -1225,6 +1225,28 @@ section .section-top {
     overflow: auto;
 }
 
+/* 탭 버튼이 하나도 없는 .tab-wrap 은 흰 상자를 그리지 않는다 (2026-12-02)
+ *  결재라인등록·결재 대기·대시보드 등에서 .tab-wrap(흰 상자) 안에 section(흰 상자)이 또 있어 상자가 두 겹으로 보였다.
+ *  탭(<a href="#tab…">)이 있는 진짜 탭 묶음은 위 규칙 그대로. */
+.layout-contents .tab-wrap:not(section .tab-wrap):not(:has(a[href^="#tab"])) {
+    padding: 0;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+}
+
+/* 탭이 있는 .tab-wrap(흰 상자) 안의 탭 내용 섹션은 상자를 또 그리지 않는다 (2026-12-02)
+ *  전표입력 등에서 탭 아래 내용이 흰 상자 안의 또 다른 테두리 상자로 보였다 → 탭과 내용이 한 상자 안에 */
+.layout-contents .tab-wrap:not(section .tab-wrap):has(a[href^="#tab"]) > .tab-contents > section.tab-item {
+    padding: 14px 0 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
 /* 탭 아래 상자 : 탭이 밑줄 위에 따로 서므로 네 모서리 모두 둥글게 (예전엔 탭이 붙어 왼쪽 위가 각졌음) */
 .tab-contents > section, .tab-item > .row > section:first-child {
     border-radius: 15px;

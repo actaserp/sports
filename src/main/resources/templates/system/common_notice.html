@@ -63,6 +63,68 @@
       .cn-files a { color: #2f5cff; }
       .cn-files button { border: 1px solid #e0b4ae; background: #fff; color: #c0392b; border-radius: 4px; font-size: 12px; padding: 1px 8px; cursor: pointer; }
       .cn-foot { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+      /* 2026-12-09 보완 : 상태 걸러 보기 · 종료 흐리게 · 중요 · 확인 현황 · 미리보기 */
+      .cn-bar select { width: 110px; height: 36px; }
+      table.cn-list tbody tr.ended td { color: #9aa1ab; }
+      table.cn-list tbody tr.ended .cn-tag { opacity: .7; }
+      .cn-pin { color: #c0392b; font-weight: 700; margin-right: 4px; }
+      .cn-seen { color: #6B7688; font-size: 12px; margin-left: 6px; white-space: nowrap; }
+      .cn-ov { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 9000; display: flex; align-items: center; justify-content: center; }
+      .cn-modal { background: #fff; border-radius: 10px; padding: 18px 20px; width: 640px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 32px rgba(0,0,0,.2); }
+      .cn-modal h4 { margin: 0 0 10px; font-size: 16px; }
+      .cn-modal .bd { overflow: auto; flex: 1 1 auto; }
+      .cn-modal .ft { display: flex; justify-content: flex-end; margin-top: 12px; }
+      .cn-modal table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      .cn-modal th, .cn-modal td { border: 1px solid #e5e7eb; padding: 5px 8px; text-align: left; }
+      .cn-modal th { background: #f3f4f6; text-align: center; }
+      /* 미리보기 : 로그인 팝업(index.html #nf-popup)과 같은 모양 */
+      .cn-pv { width: 400px; background: #fff; border-radius: 16px; padding: 24px; position: relative; box-shadow: 0 20px 24px -4px rgba(0,0,0,.10); display: flex; flex-direction: column; }
+      .cn-pv .x { position: absolute; top: 16px; right: 16px; background: none; border: none; color: #9ca3af; font-size: 18px; cursor: pointer; }
+      .cn-pv .ic { width: 48px; height: 48px; border-radius: 50%; background: #D1FADF; border: 8px solid #ECFDF3; display: flex; align-items: center; justify-content: center; margin-bottom: 16px; box-sizing: content-box; }
+      .cn-pv .kd { align-self: flex-start; font-size: 12px; font-weight: 700; color: #2f5cff; background: #eef3ff; border-radius: 10px; padding: 2px 10px; margin-bottom: 8px; }
+      .cn-pv .tt { font-size: 17px; font-weight: 700; color: #111; margin-bottom: 6px; }
+      .cn-pv .bd { white-space: pre-line; max-height: 200px; overflow-y: auto; font-size: 14px; line-height: 1.7; color: #111; margin-bottom: 6px; word-break: break-all; }
+      .cn-pv .bd a { color: #2f5cff; text-decoration: underline; }
+      .cn-pv .mt { font-size: 12px; color: #9ca3af; margin-bottom: 16px; }
+      .cn-pv .fl { padding-top: 12px; border-top: 1px solid #e5e7eb; margin-bottom: 16px; font-size: 13px; color: #7F56D9; }
+      .cn-pv .fo { display: flex; gap: 12px; }
+      .cn-pv .fo button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+      .cn-pv .fo button.c { background: #7F56D9; color: #fff; border: none; }
+
+      /* ══ 2026-12-09 디자인 정리 : 상태를 왼쪽 띠와 탭 숫자로, 폼은 묶음별로 ══ */
+      .cn-wrap { --navy: #1F4E8C; --ink: #15222B; --mute: #52626D; --line: #E3E8EC; --soft: #F5F7F9; --amber: #9A5B00; --red: #B3361F; }
+      .cn-tabs { display: inline-flex; border: 1px solid #C9D3DB; border-radius: 8px; overflow: hidden; }
+      .cn-tabs button { border: 0; border-left: 1px solid #C9D3DB; background: #fff; color: var(--ink); height: 34px; padding: 0 12px;
+          font-size: 13px; cursor: pointer; white-space: nowrap; }
+      .cn-tabs button:first-child { border-left: 0; }
+      .cn-tabs button b { font-weight: 700; margin-left: 4px; color: var(--mute); }
+      .cn-tabs button[aria-pressed=true] { background: var(--navy); color: #fff; }
+      .cn-tabs button[aria-pressed=true] b { color: #fff; }
+
+      table.cn-list td:first-child { position: relative; }
+      table.cn-list tbody tr td:first-child::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: transparent; }
+      table.cn-list tbody tr.s-live td:first-child::before { background: var(--navy); }
+      table.cn-list tbody tr.s-plan td:first-child::before { background: #E0A52B; }
+      table.cn-list tbody tr.s-end td:first-child::before { background: #C9D3DB; }
+      table.cn-list tbody tr:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+      table.cn-list .cn-sub { display: block; font-size: 12px; color: var(--mute); margin-top: 2px; }
+      .cn-tag.live { background: #E1EAF6; color: var(--navy); }
+      .cn-tag.sel { background: #FBF1DE; color: var(--amber); }
+
+      .cn-form { padding: 0; overflow: hidden; }
+      .cn-form h3 { padding: 14px 16px; margin: 0; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 15px; color: var(--ink); }
+      .cn-form .grp { padding: 14px 16px 2px; border-bottom: 1px solid var(--line); }
+      .cn-form .grp > .gt { font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 10px; }
+      .cn-cnt { float: right; font-weight: 400; font-size: 12px; color: var(--mute); }
+      .cn-cnt.over { color: var(--red); font-weight: 700; }
+      .cn-quick { display: inline-flex; gap: 4px; margin-left: 6px; }
+      .cn-quick button { height: 30px; padding: 0 9px; border: 1px solid #C9D3DB; border-radius: 6px; background: #fff; font-size: 12px; cursor: pointer; color: var(--ink); }
+      .cn-quick button:hover { background: var(--soft); }
+      .cn-foot { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 16px; margin: 0; }
+      .cn-right { position: sticky; top: 0; max-height: calc(100vh - 170px); overflow: auto; border-radius: 6px; }
+      .cn-wrap button:focus-visible, .cn-wrap input:focus-visible, .cn-wrap textarea:focus-visible, .cn-wrap select:focus-visible {
+          outline: 2px solid var(--navy); outline-offset: 1px; }
+      @media (max-width: 1100px) { .cn-wrap { flex-direction: column; } .cn-right { position: static; max-height: none; min-width: 0; width: 100%; } }
   </style>
 </head>
 
@@ -85,12 +147,18 @@
         <!-- 목록 -->
         <div class="cn-left">
           <div class="cn-bar">
-            <input type="text" id="cnKeyword" placeholder="제목 · 내용 찾기"/>
+            <input type="text" id="cnKeyword" placeholder="제목이나 내용으로 찾기" aria-label="제목이나 내용으로 찾기"/>
             <button type="button" class="btn btn-delete" id="btnCnSearch">
               <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 조회
             </button>
+            <div class="cn-tabs" role="group" aria-label="게시 상태로 걸러 보기" id="cnState">
+              <button type="button" data-s="" aria-pressed="true">전체<b data-n=""></b></button>
+              <button type="button" data-s="live" aria-pressed="false">게시 중<b data-n="live"></b></button>
+              <button type="button" data-s="plan" aria-pressed="false">예정<b data-n="plan"></b></button>
+              <button type="button" data-s="end" aria-pressed="false">종료<b data-n="end"></b></button>
+            </div>
             <div class="right">
-              <button type="button" class="btn-default" id="btnCnNew" style="height:36px; padding:0 16px;">신규</button>
+              <button type="button" class="btn-default" id="btnCnNew" style="height:36px; padding:0 16px;">새 공지 쓰기</button>
             </div>
           </div>
           <table class="cn-list">
@@ -106,18 +174,26 @@
             <h3 id="cnFormTitle">새 전체공지</h3>
             <input type="hidden" id="cnId"/>
 
+            <div class="grp"><div class="gt">내용</div>
             <div class="fld">
-              <label class="k" for="cnTitle">제목</label>
+              <label class="k" for="cnTitle">제목 <span class="cn-cnt" id="cnTitleCnt" aria-live="polite"></span></label>
               <input type="text" id="cnTitle" maxlength="200"/>
             </div>
 
+            </div>
+
+            <div class="grp"><div class="gt">게시</div>
             <div class="fld">
-              <label class="k">게시 기간</label>
-              <div class="row">
-                <input type="date" id="cnFrom"/> ~ <input type="date" id="cnTo"/>
+              <label class="k" for="cnFrom">게시 기간</label>
+              <div class="row" style="flex-wrap:wrap">
+                <input type="date" id="cnFrom" aria-label="게시 시작일"/> ~ <input type="date" id="cnTo" aria-label="게시 종료일"/>
+                <span class="cn-quick" aria-label="종료일 빠르게 정하기">
+                  <button type="button" data-d="7">1주</button><button type="button" data-d="14">2주</button><button type="button" data-m="1">1개월</button>
+                </span>
               </div>
               <div style="margin-top:8px">
                 <label class="cn-opt"><input type="checkbox" id="cnPopup" checked/> 로그인 때 팝업으로 띄우기</label>
+                <label class="cn-opt"><input type="checkbox" id="cnPin"/> 중요 공지 (맨 앞에 띄우기)</label>
               </div>
             </div>
 
@@ -132,15 +208,18 @@
               </div>
             </div>
 
+            </div>
+
+            <div class="grp"><div class="gt">본문 · 첨부</div>
             <div class="fld">
-              <label class="k" for="cnContent">내용</label>
-              <textarea id="cnContent" placeholder="줄바꿈은 그대로 보입니다."></textarea>
+              <label class="k" for="cnContent">본문</label>
+              <textarea id="cnContent" placeholder="줄바꿈은 그대로 보입니다. https:// 로 시작하는 주소는 누를 수 있는 링크가 됩니다."></textarea>
             </div>
 
             <div class="fld">
               <label class="k" for="cnFiles">첨부파일</label>
               <!-- 공통 CSS 가 input 을 감싸 버려서, 실제 파일 칸은 숨기고 버튼으로 연다 -->
-              <input type="file" id="cnFiles" multiple style="display:none"/>
+              <input type="file" id="cnFiles" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.gif,.bmp,.webp,.zip" style="display:none"/>
               <div class="row">
                 <button type="button" class="btn-default" id="btnCnPick" style="height:32px; padding:0 14px;">파일 선택</button>
                 <span class="cn-hint" style="margin:0">여러 개를 고를 수 있습니다. 1개당 20MB까지. 저장할 때 올라갑니다.</span>
@@ -148,10 +227,14 @@
               <div class="cn-files" id="cnPicked"></div>
               <div class="cn-files" id="cnSavedFiles"></div>
             </div>
+            </div>
 
             <div class="cn-foot">
+              <button type="button" class="btn-default" id="btnCnStats" style="height:36px; padding:0 14px; display:none; margin-right:auto">확인 현황</button>
+              <button type="button" class="btn-default" id="btnCnCopy" style="height:36px; padding:0 14px; display:none">복사</button>
+              <button type="button" class="btn-default" id="btnCnPreview" style="height:36px; padding:0 14px;">미리보기</button>
               <button type="button" class="btn-default" id="btnCnDelete" style="height:36px; padding:0 16px; display:none">삭제</button>
-              <button type="button" class="btn-edit btn-default" id="btnCnSave" style="height:36px; width:115px;">저장</button>
+              <button type="button" class="btn-edit btn-default" id="btnCnSave" style="height:36px; width:115px;">공지 저장</button>
             </div>
           </form>
         </div>
@@ -184,18 +267,26 @@
     function search() {
      $.get(URL + '/list', {keyword: $('#cnKeyword').val()}).done(function (res) {
       if (fail(res)) return;
-      const rows = res.data || [];
       const t = today().replace(/-/g, '');
-      if (!rows.length) { $('#cnBody').html('<tr><td class="cn-empty" colspan="5">등록된 전체공지가 없습니다.</td></tr>'); return; }
+      const st = r => (r.from_date <= t && r.to_date >= t) ? 'live' : (r.to_date < t ? 'end' : 'plan');
+      const want = $('#cnState [aria-pressed=true]').data('s') || '';
+      const all = res.data || [];
+      const n = {'': all.length, live: 0, plan: 0, end: 0};
+      all.forEach(r => n[st(r)]++);
+      $('#cnState b[data-n]').each(function () { $(this).text(n[$(this).data('n')] || 0); });
+      const rows = all.filter(r => !want || st(r) === want);
+      if (!rows.length) { $('#cnBody').html('<tr><td class="cn-empty" colspan="5">' + (want ? '해당하는 전체공지가 없습니다.' : '등록된 전체공지가 없습니다.') + '</td></tr>'); return; }
       $('#cnBody').html(rows.map(r => {
        const live = r.from_date <= t && r.to_date >= t;
        const target = r.target_all === 'Y' ? '<span class="cn-tag all">모든 거래처</span>'
         : '<span class="cn-tag sel">' + r.target_cnt + '곳</span>';
        const state = live ? '<span class="cn-tag live">게시 중</span>'
-        : (r.to_date < t ? '<span class="cn-tag end">종료</span>' : '<span class="cn-tag end">예정</span>');
-       return '<tr data-id="' + r.id + '"' + (r.id === currentId ? ' class="on"' : '') + '>'
+        : (r.to_date < t ? '<span class="cn-tag end">종료</span>' : '<span class="cn-tag sel">예정</span>');
+       const cls = [r.id === currentId ? 'on' : '', st(r) === 'end' ? 'ended' : '', 's-' + st(r)].join(' ').trim();
+       return '<tr tabindex="0" data-id="' + r.id + '" class="' + cls + '">'
         + '<td class="c">' + r.id + '</td>'
-        + '<td>' + esc(r.title) + (r.file_cnt > 0 ? ' 📎' : '') + (r.popup_yn === 'Y' ? '' : ' <span style="color:#888;font-size:12px">(팝업 안 함)</span>') + '</td>'
+        + '<td>' + (r.pin_yn === 'Y' ? '<span class="cn-pin" title="중요 공지">📌</span>' : '') + esc(r.title)
+        + (Number(r.hide_cnt) > 0 ? '<span class="cn-seen" title="안보기를 누른 계정 수">확인 ' + r.hide_cnt + '명</span>' : '') + (r.file_cnt > 0 ? ' 📎' : '') + (r.popup_yn === 'Y' ? '' : '<span class="cn-sub">로그인 팝업 없이 게시</span>') + '</td>'
         + '<td class="c">' + ymd(r.from_date) + ' ~ ' + ymd(r.to_date) + '</td>'
         + '<td class="c">' + target + '</td>'
         + '<td class="c">' + state + '</td></tr>';
@@ -233,13 +324,15 @@
      $('#cnFrom').val(t);
      $('#cnTo').val(plus);
      $('#cnPopup').prop('checked', true);
+     $('#cnPin').prop('checked', false);
      $('input[name=cnTarget][value=Y]').prop('checked', true);
      checked = new Set();
      $('#cnTargetFilter').val('');
      $('#cnFiles').val('');
      $('#cnPicked').empty();
      $('#cnSavedFiles').empty();
-     $('#btnCnDelete').hide();
+     $('#btnCnDelete, #btnCnCopy, #btnCnStats').hide();
+     $('#cnTitle').trigger('input');
      toggleTargetBox();
      renderTargets();
      $('#cnBody tr').removeClass('on');
@@ -265,12 +358,14 @@
       $('#cnFrom').val(ymd(d.from_date));
       $('#cnTo').val(ymd(d.to_date));
       $('#cnPopup').prop('checked', d.popup_yn !== 'N');
+      $('#cnPin').prop('checked', d.pin_yn === 'Y');
       $('input[name=cnTarget][value=' + (d.target_all === 'N' ? 'N' : 'Y') + ']').prop('checked', true);
       checked = new Set(d.targets || []);
       $('#cnFiles').val('');
       $('#cnPicked').empty();
       renderSavedFiles(d.files);
-      $('#btnCnDelete').show();
+      $('#btnCnDelete, #btnCnCopy, #btnCnStats').show();
+      $('#cnTitle').trigger('input');
       toggleTargetBox();
       renderTargets();
       $('#cnBody tr').removeClass('on').filter('[data-id=' + d.id + ']').addClass('on');
@@ -303,6 +398,7 @@
       fd.append('to_date', to);
       fd.append('target_all', all);
       fd.append('popup_yn', $('#cnPopup').is(':checked') ? 'Y' : 'N');
+      fd.append('pin_yn', $('#cnPin').is(':checked') ? 'Y' : 'N');
       if (all === 'N') checked.forEach(k => fd.append('targets', k));
       for (const f of files) fd.append('files', f);
       AjaxUtil.showLoading && AjaxUtil.showLoading();
@@ -311,7 +407,7 @@
        complete: () => AjaxUtil.hideLoading && AjaxUtil.hideLoading(),
        success: function (res) {
         if (fail(res)) return;
-        Notify.success('저장되었습니다.');
+        Notify.success('공지를 저장했습니다.');
         currentId = res.data;
         search();
         open(res.data);
@@ -320,8 +416,93 @@
      });
     }
 
+    // ── 본문 글자 → 안전한 HTML (주소는 링크로) : 로그인 팝업과 같은 규칙 ──
+    function linkify(text) {
+     return esc(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g,
+      u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>');
+    }
+
+    function modal(title, $body, wide) {
+     const $ov = $('<div class="cn-ov">');
+     const $m = $('<div class="cn-modal">').css('width', wide || 640).append($('<h4>').text(title))
+     .append($('<div class="bd">').append($body))
+     .append($('<div class="ft">').append($('<button type="button" class="btn-default" style="height:34px;padding:0 16px">닫기</button>').on('click', () => $ov.remove())));
+     $ov.append($m).on('click', e => { if (e.target === $ov[0]) $ov.remove(); }).appendTo('body');
+    }
+
+    // ── 미리보기 : 저장하지 않은 지금 입력 그대로 ──
+    function preview() {
+     const title = $('#cnTitle').val().trim() || '(제목 없음)';
+     const to = $('#cnTo').val();
+     const files = [...$('#cnFiles')[0].files].map(f => f.name)
+      .concat($('#cnSavedFiles a').map((i, a) => $(a).text()).get());
+     const $ov = $('<div class="cn-ov">');
+     const $p = $('<div class="cn-pv">').html(
+      '<button type="button" class="x">✕</button>'
+      + '<div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#039855" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
+      + '<div class="kd">전체공지</div>'
+      + '<div class="tt">' + ($('#cnPin').is(':checked') ? '📌 ' : '') + esc(title) + '</div>'
+      + '<div class="bd">' + linkify($('#cnContent').val()) + '</div>'
+      + '<div class="mt">공지 종료일 : ' + esc(to) + '</div>'
+      + (files.length ? '<div class="fl">첨부파일 ' + files.length + '개<br>' + files.map(esc).join('<br>') + '</div>' : '')
+      + '<div class="fo"><button type="button">오늘 하루 안보기</button><button type="button">다시 안보기</button><button type="button" class="c">닫기</button></div>');
+     $p.find('button').on('click', () => $ov.remove());
+     $ov.append($p).on('click', e => { if (e.target === $ov[0]) $ov.remove(); }).appendTo('body');
+    }
+
+    // ── 확인 현황 : 안보기를 누른 계정 ──
+    function stats() {
+     if (!currentId) return;
+     $.get(URL + '/hide_stats', {id: currentId}).done(function (res) {
+      if (fail(res)) return;
+      const d = res.data || {}, rows = d.rows || [];
+      const $b = $('<div>');
+      $b.append($('<div style="margin-bottom:8px;font-size:13px;color:#4d4d4d">').text(
+       '거래처 ' + (d.tenants || 0) + '곳 · 계정 ' + (d.users || 0) + '명이 공지를 보고 「안보기」를 눌렀습니다. (닫기만 누른 사람은 기록되지 않습니다)'));
+      if (!rows.length) $b.append('<div style="padding:24px 0;text-align:center;color:#888">아직 기록이 없습니다.</div>');
+      else $b.append('<table><thead><tr><th>거래처</th><th>아이디</th><th>이름</th><th>선택</th><th>일시</th></tr></thead><tbody>'
+       + rows.map(r => '<tr><td>' + esc(r.spjangnm) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.mode) + '</td><td>' + esc(r.at) + '</td></tr>').join('')
+       + '</tbody></table>');
+      modal('확인 현황 — #' + currentId + ' ' + $('#cnTitle').val(), $b, 720);
+     });
+    }
+
+    // ── 복사 : 지금 공지를 새 공지로 (첨부파일은 복사하지 않음) ──
+    function copyNotice() {
+     if (!currentId) return;
+     const from = currentId;
+     currentId = null;
+     $('#cnId').val('');
+     $('#cnFormTitle').text('새 전체공지 (#' + from + ' 복사)');
+     const t = today(), plus = new Date(Date.now() + 7 * 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().substring(0, 10);
+     $('#cnFrom').val(t);
+     $('#cnTo').val(plus);
+     $('#cnSavedFiles').empty();
+     $('#btnCnDelete, #btnCnCopy, #btnCnStats').hide();
+     $('#cnBody tr').removeClass('on');
+     Notify.success('복사했습니다. 게시 기간을 확인하고 [저장]하세요. 첨부파일은 다시 골라야 합니다.');
+    }
+
     $(function () {
      $('#btnCnSearch').on('click', search);
+     $('#cnState').on('click', 'button', function () {
+      $('#cnState button').attr('aria-pressed', 'false'); $(this).attr('aria-pressed', 'true'); search();
+     });
+     $(document).on('keydown', '#cnBody tr[data-id]', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(Number($(this).data('id'))); }
+     });
+     const titleCnt = () => { const l = $('#cnTitle').val().length; $('#cnTitleCnt').text(l + ' / 200').toggleClass('over', l >= 190); };
+     $('#cnTitle').on('input', titleCnt);
+     $(document).on('click', '.cn-quick button', function () {
+      const base = $('#cnFrom').val() ? new Date($('#cnFrom').val() + 'T00:00:00') : new Date();
+      if ($(this).data('m')) base.setMonth(base.getMonth() + Number($(this).data('m')));
+      else base.setDate(base.getDate() + Number($(this).data('d')));
+      const p = x => String(x).padStart(2, '0');
+      $('#cnTo').val(base.getFullYear() + '-' + p(base.getMonth() + 1) + '-' + p(base.getDate()));
+     });
+     $('#btnCnPreview').on('click', preview);
+     $('#btnCnStats').on('click', stats);
+     $('#btnCnCopy').on('click', copyNotice);
      $('#cnKeyword').on('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
      $('#btnCnNew').on('click', resetForm);
      $('#btnCnSave').on('click', save);

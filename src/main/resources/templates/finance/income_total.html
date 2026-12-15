@@ -1,0 +1,321 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 통합손익계산서 (원본 w_book21 / d_book21 · d_book21_vat · d_book21_print) — 메뉴코드 fs_income_total -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .fs-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .fs-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .fs-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .fs-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .fs-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .fs-btns { display: flex; gap: 6px; }
+    .fs-btns .btn { white-space: nowrap; }
+    #grid td.fs-nm { white-space: pre; }
+    .fs-chk { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+    .fs-chk input[type=checkbox] { position: static !important; appearance: auto !important; -webkit-appearance: auto !important; width: 16px; height: 16px; margin: 0; opacity: 1 !important; }
+    .fs-chk input[type=checkbox]::before, .fs-chk input[type=checkbox]::after { content: none !important; display: none !important; }
+    #grid tr.fs-b td { font-weight: 700; }
+    #grid tr.fs-inc td { color: #1F4E8C; font-weight: 700; }
+
+    /* 출력 미리보기 팝업 */
+    .report-popup { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; }
+    .report-popup .report-toolbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; flex: 0 0 auto; }
+    .report-popup .report-toolbar .btn { margin-left: 6px; }
+    .report-popup .report-toolbar .nav-group .btn:first-child { margin-left: 0; }
+    .report-popup .report-toolbar .page-info { margin-left: 14px; font-size: 13px; font-weight: 600; }
+    .report-popup .report-toolbar .orient-sel { margin-left: 10px; height: 30px; font-size: 13px; }
+    .report-popup .report-toolbar .btn[disabled] { opacity: .45; cursor: default; }
+    .report-popup .report-viewport { flex: 1 1 auto; overflow: auto; background: #e9ebef; border: 1px solid #d5d9e0; padding: 8px; }
+    .report-popup .report-scale { margin: 0 auto; }
+    .report-popup #reportFrame { border: 0; background: #fff; display: block; transform-origin: top left; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section fs-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cNfr">당기</label></dt>
+            <dd><div class="srch-box"><input type="date" id="cNfr"><span class="slow_sign">~</span><input type="date" id="cNto"></div></dd></dl>
+          <dl><dt><label for="cBfr">전기</label></dt>
+            <dd><div class="srch-box"><input type="date" id="cBfr"><span class="slow_sign">~</span><input type="date" id="cBto"></div></dd></dl>
+          <dl><dt>&nbsp;</dt>
+            <dd><label class="fs-chk"><input type="checkbox" id="cMon"> 당월조회</label></dd></dl>
+          <dl><dt><label for="cForm">출력</label></dt>
+            <dd><select id="cForm" title="인쇄 양식 (원본 optflag : d_book21_print · _2 · _3 · _4)">
+              <option value="1">가로출력</option><option value="2">세로출력</option><option value="3">가로 축소</option><option value="4">세로축소</option></select></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="fs-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+              <a class="btn btn-delete" id="btnPlDetail" title="수입 · 비용 계정 전표를 계정별로">손익상세전표</a>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script th:src="@{/js/finance/acc-detail-popup.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const amt = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');   // 0 은 빈칸
+   // 화면 표는 0 도 보여준다 (인쇄는 amt : 0 → 빈칸)
+   const amt0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');
+   const ymdK = d => { d = digits(d); if (d.length !== 8) return ''; if (d.slice(4) === '0000') d = d.slice(0, 4) + '0101';
+                       return `${d.slice(0, 4)}년 ${d.slice(4, 6)}월 ${d.slice(6)}일`; };
+   const period = (f, t) => ymdK(f) + '부터 ' + ymdK(t) + '까지';
+   const last = (y, m) => new Date(y, m, 0).getDate();
+   const p2 = x => String(x).padStart(2, '0');
+   const isoDate = d => { const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+   // 굵게 : 대분류(레벨 0) · 총계 줄
+   const isBold = r => Number(r.acclv) === 0 || ['6000', '8000', '8500', '8700'].includes(r.acccd);
+   // 이익 줄이 음수면 손실 이름 (lossnm 이 있을 때)
+   const nm = r => (Number(r.ncramt) < 0 && r.lossnm && String(r.lossnm).trim()) ? r.lossnm : r.formnm;
+
+   const COLS = [
+    {key: 'formnm', header: '과목', width: '2*', cellClass: 'fs-nm'}   /* PB 화면은 음수여도 이익 이름 그대로 (손실 이름은 인쇄에서만) */,
+    {key: 'ndramt', header: '당기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'ncramt', header: '당기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'bdramt', header: '전기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'bcramt', header: '전기금액', width: '1*', align: 'right', format: amt0}
+   ];
+
+   class BalancePage {
+    constructor() {
+     this.url = '/api/finance/income_total';
+     this.res = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_income_total', countEl: '#gridCount', readOnly: true, emptyText: '자료가 없습니다.',
+      columns: COLS,
+      rowClass: r => isBold(r) ? 'fs-b' : '',
+      // 원본 dw_1 DoubleClicked → w_book20_pop2 : 그 계정의 상세내역 (당기 1/1 ~ 당기일자)
+      onDblClick: r => {
+       if (!r.acccd || ['6000', '8000', '8500', '8700'].includes(r.acccd)) return;
+       const fr = digits($('#cNfr').val()), to = digits($('#cNto').val());
+       AccDetailPopup.open({src: 'pl', indate: fr.slice(0, 4) + '0000', frdate: fr, todate: to,
+        acccd: r.acccd, accnm: r.formnm, spjangnm: (this.res && this.res.spjangnm) || ''});
+      }
+     });
+    }
+
+    init() {
+     // 원본 open : 당기 = 올해 1/1 ~ 오늘, 전기 = 작년 1/1 ~ 12/31
+     const t = new Date(), y = t.getFullYear();
+     $('#cNfr').val(y + '-01-01'); $('#cNto').val(isoDate(t));
+     $('#cBfr').val((y - 1) + '-01-01'); $('#cBto').val((y - 1) + '-12-31');
+     // 원본 ItemChanged : 당월조회일 때만 날짜를 맞춘다
+     $('#cNfr').on('change', e => {
+      if (!$('#cMon').is(':checked') || !e.target.value) return;
+      const yy = +e.target.value.slice(0, 4), mm = +e.target.value.slice(5, 7);
+      $('#cNto').val(yy + '-' + p2(mm) + '-' + p2(last(yy, mm)));
+      $('#cBfr').val((yy - 1) + '-' + p2(mm) + '-01');
+      $('#cBto').val((yy - 1) + '-' + p2(mm) + '-' + p2(last(yy - 1, mm)));
+     });
+     $('#cNto').on('change', e => {
+      if (!$('#cMon').is(':checked') || !e.target.value) return;
+      const yy = +e.target.value.slice(0, 4), mm = +e.target.value.slice(5, 7);
+      $('#cBto').val((yy - 1) + '-' + p2(mm) + '-' + p2(last(yy - 1, mm)));
+     });
+     try { $('#cForm').val(localStorage.getItem('fs_income_form') || '1'); } catch (x) { $('#cForm').val('1'); }
+     $('#cForm').on('change', e => { try { localStorage.setItem('fs_income_form', e.target.value); } catch (x) {} });
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => this.excel());
+     $('#btnPlDetail').on('click', () => this.plDetail());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    search() {
+     const q = {nfrdate: $('#cNfr').val(), ntodate: $('#cNto').val(), bfrdate: $('#cBfr').val(), btodate: $('#cBto').val(),
+                monchk: $('#cMon').is(':checked') ? '1' : '0', vatflag: '0'}   /* PB 화면에 부가세 체크 없음 */;
+     if (!q.nfrdate || !q.ntodate) { Alert.alert('확인', '당기일자를 입력하세요.'); return; }
+     if (!q.bfrdate || !q.btodate) { Alert.alert('확인', '전기일자를 입력하세요.'); return; }
+     this.lastMon = q.monchk;
+     AjaxUtil.getAsyncData(this.url + '/read', q, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.res = (res && res.data) || {};
+      this.grid.setData(this.res.rows || []);
+     });
+    }
+
+    // 원본 pb_1 [손익상세전표] → w_book21_confirm (수입 1 / 비용 2 / 전체 3 / 취소) → w_book21_pop01
+    plDetail() {
+     const fr = digits($('#cNfr').val()), to = digits($('#cNto').val());
+     if (fr.length !== 8 || to.length !== 8) { Alert.alert('확인', '당기일자를 입력하세요.'); return; }
+     const names = {'1': '손익계산서 - 수입상세', '2': '손익계산서 - 비용상세', '3': '손익계산서 - 전체'};
+     const $ov = $('<div style="position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9000;display:flex;align-items:center;justify-content:center;">');
+     const $box = $('<div style="background:#fff;border-radius:10px;padding:18px 20px;box-shadow:0 12px 32px rgba(0,0,0,.2);min-width:340px;">')
+      .append('<div style="font-size:16px;font-weight:700;margin-bottom:4px;">손익상세전표</div>')
+      .append('<div style="font-size:13px;color:#52626D;margin-bottom:14px;">어떤 계정의 전표를 볼까요?</div>');
+     const $btns = $('<div style="display:flex;gap:6px;">').appendTo($box);
+     '1:수입|2:비용|3:전체|0:취소'.split('|').map(s => s.split(':')).forEach(([k, label]) => {   // 이중 대괄호는 Thymeleaf 가 식으로 읽어서 글자로 나눈다
+      $('<button type="button" class="btn-popup" style="flex:1;height:36px;">').text(label)
+       .css(k === '0' ? {background: '#fff', color: '#15222B', border: '1px solid #C9D3DB'} : {})
+       .appendTo($btns).on('click', () => {
+       $ov.remove();
+       if (k === '0') return;
+       AccDetailPopup.open({src: 'pl', indate: fr.slice(0, 4) + '0000', frdate: fr, todate: to, acccd: k, accnm: names[k],
+        spjangnm: (this.res && this.res.spjangnm) || ''});
+      });
+     });
+     $ov.append($box).on('click', e => { if (e.target === $ov[0]) $ov.remove(); }).appendTo('body');
+    }
+
+    excel() {
+     if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+     this.grid.exportXlsx('통합손익계산서_' + digits($('#cNto').val()));
+    }
+
+    // ── 인쇄 : 미리보기 팝업 (원본 d_book20_print 가로 / d_book20_print_p 세로) ──
+    print() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     // 원본 ue_print_retrieve : 당월조회를 바꾼 뒤 다시 조회하지 않았으면 인쇄하지 않는다
+     if (this.lastMon !== ($('#cMon').is(':checked') ? '1' : '0')) { Alert.alert('확인', '조회버튼을 다시 누르세요'); return; }
+     const fm = $('#cForm').val() || '1';
+     // 원본 optflag : 1 가로출력 · 2 세로출력 · 3 가로 축소 · 4 세로축소
+     this.rpt = {rows, land: fm === '1' || fm === '3', no: 1, form: fm};
+     this.rptBuild();
+     if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
+     const $c = $(`<div class="content_wrap popup report-popup">
+       <div class="report-toolbar">
+        <span class="nav-group">
+         <button class="btn btn-delete" id="btnRptFirst" type="button">|◀ 처음</button>
+         <button class="btn btn-delete" id="btnRptPrev" type="button">◀ 이전</button>
+         <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
+         <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
+         <span class="page-info" id="rptPageInfo"></span>
+         <select class="orient-sel" id="rptOrient"><option value="0">세로</option><option value="1">가로</option></select>
+         <select class="orient-sel" id="rptForm" title="인쇄 양식 (원본 d_book21_print · _2 · _3)">
+          <option value="1">가로출력</option><option value="2">세로출력</option><option value="3">가로 축소</option><option value="4">세로축소</option></select>
+        </span>
+        <span class="act-group">
+         <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
+         <button class="btn btn-delete" id="btnReportClose" type="button">닫기</button>
+        </span>
+       </div>
+       <div class="report-viewport"><div class="report-scale"><iframe id="reportFrame" scrolling="no"></iframe></div></div>
+      </div>`);
+     this.rptPopup = new PopupDraggable('통합손익계산서');
+     this.rptPopup.open({width: 1100, height: 760, $content: $c});
+     $('#rptOrient').val(this.rpt.land ? '1' : '0');
+     $('#rptOrient').on('change', e => { this.rpt.land = e.target.value === '1'; this.rptBuild(); this.rptShow(1); });
+     $('#rptForm').val(this.rpt.form).on('change', e => {
+      this.rpt.form = e.target.value;
+      $('#cForm').val(e.target.value);
+      this.rpt.land = e.target.value === '1' || e.target.value === '3';
+      $('#rptOrient').val(this.rpt.land ? '1' : '0');
+      try { localStorage.setItem('fs_income_form', e.target.value); } catch (x) {}
+      this.rptBuild(); this.rptShow(1);
+     });
+     $('#btnRptFirst').on('click', () => this.rptShow(1));
+     $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
+     $('#btnRptNext').on('click', () => this.rptShow(this.rpt.no + 1));
+     $('#btnRptLast').on('click', () => this.rptShow(this.rpt.pages.length));
+     $('#btnReportPrint').on('click', () => this.rptPrint());
+     $('#btnReportClose').on('click', () => { if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; } });
+     this.rptShow(1);
+    }
+
+    // 장 나누기 : 줄 높이 6mm 고정, 첫 장은 제목 몫만큼 줄인다
+    rptBuild() {
+     const first = (this.rpt.form === '3' || this.rpt.form === '4') ? (this.rpt.land ? 24 : 38) : (this.rpt.land ? 20 : 34), per = this.rpt.land ? 26 : 40, rows = this.rpt.rows, pages = [];
+     let i = 0;
+     pages.push(rows.slice(0, first)); i = first;
+     for (; i < rows.length; i += per) pages.push(rows.slice(i, i + per));
+     this.rpt.pages = pages;
+    }
+
+    pageHtml(lines, no) {
+     const d = this.res || {};
+     const form = this.rpt.form;
+     // 양식 2 : 기간 시작을 그해 1월 1일로 표시 (원본 d_book21_2_print)
+     const nP = form === '2' ? period(digits(d.nfrdate).slice(0, 4) + '0101', d.ntodate) : period(d.nfrdate, d.ntodate);
+     const bP = form === '2' ? period(digits(d.bfrdate).slice(0, 4) + '0101', d.btodate) : period(d.bfrdate, d.btodate);
+     // 양식 4 : 양식 3 과 같은 한 줄 제목, 기간 대신 연도만 (원본 d_book21_4_print)
+     const nY = digits(d.nfrdate).slice(0, 4) + '년', bY = digits(d.bfrdate).slice(0, 4) + '년';
+     const nT = d.nterm ? '제 ' + d.nterm + ' 기' : '당기', bT = d.bterm ? '제 ' + d.bterm + ' 기' : '전기';   // gf_get_term
+     const head = no !== 1 ? '' : form === '4'
+      ? `<div class="h3row"><span>${esc(nT)} ${esc(nY)}</span><h1 class="s">손 익 계 산 서</h1><span>${esc(bT)} ${esc(bY)}</span></div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>`
+      : form === '3'
+      // 양식 3 : 제목 한 줄 — 왼쪽 당기 기간 · 가운데 제목 · 오른쪽 전기 기간 (원본 d_book21_3_print)
+      ? `<div class="h3row"><span>${esc(nT)} ${esc(nP)}</span><h1 class="s">손 익 계 산 서</h1><span>${esc(bT)} ${esc(bP)}</span></div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>`
+      : `<h1>손 익 계 산 서</h1>
+       <div class="term">${esc(nT)} ${esc(nP)}</div><div class="term">${esc(bT)} ${esc(bP)}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>`;
+     const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(nm(r))}</td>
+       <td class="r">${amt(r.ndramt)}</td><td class="r">${amt(r.ncramt)}</td><td class="r">${amt(r.bdramt)}</td><td class="r">${amt(r.bcramt)}</td></tr>`).join('');
+     return `<div class="pg">${head}
+       <table><colgroup><col style="width:32%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:17%"></colgroup>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="2">당 기</th><th colspan="2">전 기</th></tr>
+        <tr><th>금 액</th><th>금 액</th><th>금 액</th><th>금 액</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    }
+
+    docHtml(body, frame) {
+     const land = this.rpt.land;
+     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>통합손익계산서</title><style>
+      @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: ${frame ? '10mm' : '0'}; font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 9.5pt; color: #000; background: #fff; }
+      .pg { page-break-after: always; } .pg:last-child { page-break-after: auto; }
+      h1 { text-align: center; font-size: 20pt; letter-spacing: 4px; margin: 0 0 3mm; }
+      .h3row { display: flex; justify-content: space-between; align-items: center; gap: 4mm; font-size: 8.5pt; }
+      .h3row h1.s { font-size: 15pt; margin: 0; white-space: nowrap; }
+      .term { text-align: center; font-size: 9.5pt; line-height: 1.5; }
+      .info { display: flex; justify-content: space-between; margin: 3mm 0 2mm; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #000; padding: 0 1.5mm; height: 6mm; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+      tbody td { height: 6mm; max-height: 6mm; }
+      tr { page-break-inside: avoid; }
+      th { text-align: center; font-weight: 700; }
+      td.nm { white-space: pre; }
+      .r { text-align: right; } tr.b td { font-weight: 700; } tr.inc td { font-weight: 700; }
+     </style></head><body>${body}</body></html>`;
+    }
+
+    rptShow(no) {
+     const r = this.rpt, n = r.pages.length;
+     no = Math.max(1, Math.min(no, n)); r.no = no;
+     const fdoc = $('#reportFrame')[0].contentWindow.document;
+     fdoc.open(); fdoc.write(this.docHtml(this.pageHtml(r.pages[no - 1], no), true)); fdoc.close();
+     $('#rptPageInfo').text('페이지 : ' + no + ' (' + n + ')');
+     $('#btnRptFirst, #btnRptPrev').prop('disabled', no === 1);
+     $('#btnRptNext, #btnRptLast').prop('disabled', no === n);
+     const mm = 96 / 25.4, w = (r.land ? 297 : 210) * mm, h = (r.land ? 210 : 297) * mm;
+     const s = Math.min(($('.report-viewport').innerWidth() - 24) / w, 1);
+     $('#reportFrame').css({width: w + 'px', height: h + 'px', transform: 'scale(' + s + ')'});
+     $('.report-scale').css({width: (w * s) + 'px', height: (h * s) + 'px'});
+     $('.report-viewport').scrollTop(0);
+    }
+
+    rptPrint() {
+     const r = this.rpt;
+     const w = window.open('', '_blank', 'width=1024,height=768');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(this.docHtml(r.pages.map((p, i) => this.pageHtml(p, i + 1)).join(''), false)); w.document.close();
+     w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+   }
+
+   const page = new BalancePage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
+</html>

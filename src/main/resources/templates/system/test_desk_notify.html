@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>바탕화면 알림 테스트</title>
+<style>
+  body { font-family: 'Malgun Gothic', sans-serif; padding: 40px; color: #15222B; line-height: 1.7; }
+  button { height: 40px; padding: 0 18px; margin: 4px 6px 4px 0; border: 1px solid #C9D3DB; border-radius: 8px; background: #fff; font-size: 14px; cursor: pointer; }
+  button.pri { background: #1F4E8C; color: #fff; border-color: #1F4E8C; }
+  #st { margin-top: 16px; padding: 10px 14px; background: #F5F7F9; border-radius: 8px; }
+  ol { padding-left: 20px; }
+</style>
+</head>
+<body>
+<h2>바탕화면 알림 테스트 (DB 없이)</h2>
+<p>index.html 에 넣은 <b>DeskNotify</b> 와 같은 코드입니다. 서버 · 로그인 없이 브라우저 동작만 확인합니다.</p>
+<ol>
+  <li>[알림 허용 묻기] → 브라우저 창에서 <b>허용</b></li>
+  <li>[5초 뒤 알림 보내기]를 누르고 <b>바로 다른 탭이나 다른 프로그램</b>으로 이동</li>
+  <li>5초 뒤 화면 오른쪽 아래 알림 + 이 탭 제목이 「(1) 새 알림」으로 깜빡이면 성공</li>
+  <li>알림을 누르면 이 탭으로 돌아오고 제목이 원래대로</li>
+</ol>
+<button id="ask">알림 허용 묻기</button>
+<button id="later" class="pri">5초 뒤 알림 보내기</button>
+<button id="now">지금 알림 보내기 (화면 보고 있으면 안 뜨는 게 정상)</button>
+<div id="st"></div>
+
+<script>
+  var withCtx = function (u) { return u; };   // 테스트용
+
+  /* ── index.html 의 DeskNotify 와 같은 코드 ── */
+  var DeskNotify = (function () {
+    var baseTitle = document.title, unseen = 0, blink = null, on = false;
+    var supported = 'Notification' in window;
+    function away() { return document.hidden || !document.hasFocus(); }
+    function startBlink() {
+      if (blink) return;
+      blink = setInterval(function () { on = !on; document.title = on ? '(' + unseen + ') 새 알림' : baseTitle; }, 1000);
+    }
+    function reset() { unseen = 0; if (blink) { clearInterval(blink); blink = null; } document.title = baseTitle; }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) reset(); });
+    window.addEventListener('focus', reset);
+    function plain(s) { var d = document.createElement('div'); d.innerHTML = String(s == null ? '' : s); return (d.textContent || '').trim(); }
+    return {
+      show: function (title, body, tag) {
+        if (!away()) return 'skip';
+        unseen++; startBlink();
+        if (!supported || Notification.permission !== 'granted') return 'no-permission';
+        var n = new Notification(plain(title) || '알림', { body: plain(body).slice(0, 200), tag: tag ? String(tag) : undefined });
+        n.onclick = function () { window.focus(); n.close(); };
+        setTimeout(function () { n.close(); }, 10000);
+        return 'shown';
+      }
+    };
+  })();
+
+  function status() {
+    var p = ('Notification' in window) ? Notification.permission : '지원 안 함';
+    document.getElementById('st').innerHTML = '알림 권한 : <b>' + p + '</b>'
+      + (p === 'denied' ? ' — 주소창 왼쪽 아이콘 → 사이트 설정 → 알림 → 허용으로 바꾸세요.' : '')
+      + '<br>보안 연결 여부 : <b>' + (window.isSecureContext ? '예' : '아니요 (http 주소는 알림이 막힙니다)') + '</b>';
+  }
+  document.getElementById('ask').onclick = function () { Notification.requestPermission().then(status); };
+  document.getElementById('later').onclick = function () {
+    document.getElementById('st').textContent = '5초 뒤에 보냅니다. 지금 다른 탭이나 프로그램으로 옮기세요.';
+    setTimeout(function () {
+      var r = DeskNotify.show('🔔 알림 · 홍길동', '전표 결재 요청이 도착했습니다.\n<b>태그는</b> 글자로만 보여야 합니다.', 't' + Date.now());
+      status(); document.getElementById('st').innerHTML += '<br>결과 : <b>' + r + '</b>';
+    }, 5000);
+  };
+  document.getElementById('now').onclick = function () {
+    var r = DeskNotify.show('🔔 지금 보냄', '화면을 보고 있으니 안 떠야 정상', 'now');
+    status(); document.getElementById('st').innerHTML += '<br>결과 : <b>' + r + '</b> (skip 이면 정상)';
+  };
+  status();
+</script>
+</body>
+</html>

@@ -79,19 +79,29 @@ public class CommonNoticeController {
 												 @RequestParam(value = "to_date", required = false) String toDate,
 												 @RequestParam(value = "target_all", required = false) String targetAll,
 												 @RequestParam(value = "popup_yn", required = false) String popupYn,
+												 @RequestParam(value = "pin_yn", required = false) String pinYn,
 												 @RequestParam(value = "targets", required = false) List<String> targets,
 												 @RequestParam(value = "files", required = false) List<MultipartFile> files,
 												 Authentication auth) {
 		AjaxResult r = new AjaxResult();
 		if (!isSuper(auth)) return deny(r);
 		try {
-			r.data = service.save(id, title, content, fromDate, toDate, targetAll, popupYn, targets, files,
+			r.data = service.save(id, title, content, fromDate, toDate, targetAll, popupYn, pinYn, targets, files,
 				((User) auth.getPrincipal()).getId());
 		} catch (RuntimeException e) {
 			log.error("[CommonNotice] 저장 오류", e);
 			r.success = false;
 			r.message = e.getMessage();
 		}
+		return r;
+	}
+
+	/** 확인 현황 (안보기를 누른 계정) */
+	@GetMapping("/hide_stats")
+	public AjaxResult hideStats(@RequestParam("id") int id, Authentication auth) {
+		AjaxResult r = new AjaxResult();
+		if (!isSuper(auth)) return deny(r);
+		r.data = service.hideStats(id);
 		return r;
 	}
 

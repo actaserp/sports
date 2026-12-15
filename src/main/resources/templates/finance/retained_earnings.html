@@ -1,0 +1,323 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 이익잉여금처분계산서 (원본 w_geolsan005 / d_geolsan005_n01 · d_geolsan005_ncondi) -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .fs-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .fs-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .fs-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .fs-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .fs-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .fs-btns { display: flex; gap: 6px; }
+    .fs-btns .btn { white-space: nowrap; }
+    .re-period { display: inline-block; min-width: 190px; padding: 6px 2px; font-size: 13px; color: #333; }
+    .re-state { font-size: 12px; color: #6b7280; margin-left: 4px; }
+    #grid td.fs-nm { white-space: pre; }
+    #grid tr.fs-b td { font-weight: 700; }
+    /* 원본처럼 금액 칸 위에 기간 · 기수 머리글 두 줄 */
+    #grid thead { position: sticky; top: 0; z-index: 3; }
+    #grid thead th { position: static; }
+    #grid thead tr.re-band th { height: 28px; font-weight: 600; }
+    #grid thead th[rowspan] { vertical-align: middle; }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section fs-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cTerm">기수 선택</label></dt>
+            <dd><select id="cTerm" style="min-width:90px"></select></dd></dl>
+          <dl><dt>당기기간</dt><dd><span class="re-period" id="tPeriod"></span></dd></dl>
+          <dl><dt><label for="cStoday">처분확정일</label></dt>
+            <dd><input type="date" id="cStoday"></dd></dl>
+          <dl><dt>전기기간</dt><dd><span class="re-period" id="tPPeriod"></span></dd></dl>
+          <dl><dt>전기 처분확정일</dt><dd><span class="re-period" id="tPtoday" style="min-width:100px"></span></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="fs-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 조회</a>
+              <a class="btn btn-delete" id="btnRenew" title="저장된 자료 대신 전표 금액으로 양식을 다시 만듭니다 (저장해야 반영)">다시 계산</a>
+              <a class="btn btn-delete" id="btnSave">저장</a>
+              <a class="btn btn-delete" id="btnSlip" title="저장한 뒤 결산 대체 전표를 만듭니다">전표처리</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+              <span class="re-state" id="tState"></span>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const amt = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');   // 인쇄 : 0 → 빈칸
+   const amt0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');                    // 화면 : 0 도 표시
+   const dot = d => { d = digits(d); return d.length === 8 ? d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6) : ''; };
+   const iso = d => { d = digits(d); return d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : ''; };
+   // 굵게 : Ⅰ ~ Ⅳ 줄
+   const isHead = r => /^[ⅠⅡⅢⅣ]/.test(String(r.formnm || '').trim());
+   // 금액(dramt)은 세부 줄만 고칠 수 있다 (원본 dw_1 : cramt 칸은 회색 = 보기 전용)
+   const canEdit = r => !isHead(r) && String(r.acccd || '').trim() !== '';
+
+   class RetainedPage {
+    constructor() {
+     this.url = '/api/finance/retained_earnings';
+     this.res = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_retained', countEl: '#gridCount', emptyText: '자료가 없습니다.', sortable: false,
+      rowClass: r => isHead(r) ? 'fs-b' : '',
+      // 원본 dw_1 EditChanged : 금액을 고치면 Ⅰ · Ⅱ · Ⅲ · Ⅳ 합계를 줄 순서(1 ~ 17)로 다시 계산
+      onChange: (row, key) => { if (key === 'dramt') this.recalc(); },
+      columns: [
+       {key: 'formnm', header: '과목', width: '2*', cellClass: 'fs-nm', readOnly: true},
+       {key: 'acccd', header: '계정', width: 70, align: 'center', readOnly: true},
+       {key: 'accnm', header: '과목명', width: '1.2*', readOnly: true},
+       {key: 'dramt', header: '금 액', width: '1*', type: 'number', comma: true, align: 'right', format: amt0,
+        readOnly: r => !canEdit(r)},
+       {key: 'cramt', header: '합 계', width: '1*', align: 'right', format: amt0, readOnly: true},
+       {key: 'pdramt', header: '금 액', width: '1*', align: 'right', format: amt0, readOnly: true},
+       {key: 'pcramt', header: '합 계', width: '1*', align: 'right', format: amt0, readOnly: true}
+      ]
+     });
+    }
+
+    init() {
+     $('#btnSearch').on('click', () => this.search(false));
+     $('#btnRenew').on('click', () => {
+      if (!this.res) return;
+      Alert.confirm('확인', '전표 금액으로 양식을 다시 만듭니다.\n저장하기 전까지는 기존 저장 자료가 바뀌지 않습니다. 계속할까요?', () => this.search(true));
+     });
+     $('#btnSave').on('click', () => this.save());
+     $('#btnSlip').on('click', () => this.slip());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => {
+      if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+      this.grid.exportXlsx('이익잉여금처분계산서_제' + $('#cTerm').val() + '기');
+     });
+     $('#cTerm').on('change', () => this.search(false));
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(false); } });
+     // 원본 open : 기수 목록 (dddw_tb_ac020_n01), 기본은 올해 1/1 로 시작하는 기수
+     AjaxUtil.getAsyncData(this.url + '/terms', {}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      const d = (res && res.data) || {};
+      (d.list || []).forEach(t => $('#cTerm').append($('<option>').val(t.term).text('제 ' + t.term + ' 기')));
+      if (d.term) $('#cTerm').val(d.term);
+      if ($('#cTerm').val()) this.search(false);
+     });
+    }
+
+    search(renew) {
+     const term = $('#cTerm').val();
+     if (!term) { Alert.alert('확인', '기수를 선택하세요.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', {term, renew: renew ? '1' : '0'}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      const d = this.res = (res && res.data) || {};
+      $('#tPeriod').text(dot(d.frdate) + ' ~ ' + dot(d.todate));
+      $('#tPPeriod').text(d.pterm ? '제 ' + d.pterm + ' 기  ' + dot(d.pfrdate) + ' ~ ' + dot(d.ptodate) : dot(d.pfrdate) + ' ~ ' + dot(d.ptodate));
+      $('#tPtoday').text(dot(d.ptoday));
+      $('#cStoday').val(iso(d.stoday));
+      $('#tState').text(d.saved ? '저장된 자료' : '새로 계산한 자료 (저장 전)');
+      this.grid.setData(d.rows || []);
+      this.band(d);
+     });
+    }
+
+    recalc() {
+     const v = this.grid.getView();
+     if (v.length < 17) return;
+     const d = i => Number(v[i - 1].dramt) || 0;
+     const set = (i, x) => { v[i - 1].cramt = x; this.grid.refreshCell(v[i - 1], 'cramt'); };
+     const c1 = d(2) + d(3) + d(4) + d(5) + d(6);           // Ⅰ 미처분이익잉여금
+     set(1, c1);
+     set(7, c1);                                             // Ⅱ 결손금 처리액
+     const c11 = c1 + d(8) + d(9) + d(10);
+     set(11, c11);                                           // Ⅲ 이익잉여금처분액
+     set(17, c11 - d(12) - d(13) - d(14) - d(15) - d(16));   // Ⅳ 차기이월
+    }
+
+    // 원본 t_a1 · t_b1 · t_a2 · t_b2 : 「2026.01.01 부터 2026.12.31 까지」 / 「제 19기 (당기)」
+    band(d) {
+     const thead = document.querySelector('#grid thead');
+     if (!thead) return;
+     thead.querySelectorAll('tr.re-band').forEach(tr => tr.remove());
+     const head = thead.querySelector('tr');
+     const per = (f, t) => esc(dot(f)) + ' 부터&nbsp;&nbsp; ' + esc(dot(t)) + ' 까지';
+     const r1 = document.createElement('tr'), r2 = document.createElement('tr');
+     r1.className = r2.className = 're-band';
+     // 원본처럼 「과 목」 · 「계정과목 및 과목명」은 세 줄을 합친 한 칸
+     Array.from(head.children).slice(0, 3).forEach(th => th.style.display = 'none');
+     r1.innerHTML = '<th rowspan="3">과 목</th><th colspan="2" rowspan="3">계정과목 및 과목명</th><th colspan="2">' + per(d.frdate, d.todate) + '</th><th colspan="2">' + per(d.pfrdate, d.ptodate) + '</th>';
+     r2.innerHTML = '<th colspan="2">제 ' + esc(d.term) + '기 (당기)</th><th colspan="2">' + (d.pterm ? '제 ' + esc(d.pterm) + '기 ' : '') + '(전기)</th>';
+     thead.insertBefore(r1, head); thead.insertBefore(r2, head);
+    }
+
+    rowsBody() {
+     return this.grid.getView().map(r => ({seq: r.seq, acccd: r.acccd, accnm: r.accnm, formnm: r.formnm,
+      dramt: Number(r.dramt) || 0, cramt: Number(r.cramt) || 0, pdramt: Number(r.pdramt) || 0, pcramt: Number(r.pcramt) || 0}));
+    }
+
+    // 원본 b_1 : 저장 → wf_process (w_geolsan005_npop)
+    slip() {
+     if (!this.grid.getView().length) { Alert.alert('', '먼저 조회하세요.'); return; }
+     const stoday = digits($('#cStoday').val());
+     if (stoday.length !== 8) { Alert.alert('확인', '처분확정일을 입력하세요.'); return; }
+     // 저장된 자료를 고치지 않았으면 저장하지 않고 바로 연다
+     const dirty = this.grid.getView().some(r => r._dirty || r._new);
+     if (this.res && this.res.saved && !dirty) { this.openClosing(stoday); return; }
+     Alert.confirm('확인', '이익잉여금처분계산서를 저장한 뒤 전표처리 화면을 엽니다. 계속할까요?', () => {
+      AjaxUtil.postJsonData(this.url + '/save', {term: $('#cTerm').val(), stoday, rows: this.rowsBody()}, res => {
+       if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+       $('#tState').text('저장된 자료');
+       this.openClosing(stoday);
+      });
+     });
+    }
+
+    openClosing(procdate) {
+     const term = $('#cTerm').val(), url = this.url + '/closing';
+     const $c = $(`<div class="content_wrap popup" style="display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:4px">
+       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <label style="font-weight:700">처리확정일자</label><input type="date" class="cl-date">
+        <span class="cl-state" style="font-size:12px;color:#6b7280"></span>
+        <span style="margin-left:auto;display:flex;gap:6px">
+         <button type="button" class="btn btn-delete cl-renew" title="저장된 내역 대신 지금 전표로 다시 계산해서 보여줍니다 (DB 는 바뀌지 않음)">다시 계산</button>
+         <button type="button" class="btn btn-delete cl-save">저장</button>
+         <button type="button" class="btn btn-delete cl-del">삭제</button>
+         <button type="button" class="btn btn-delete cl-slip">전표처리</button>
+         <button type="button" class="btn btn-delete cl-cancel">전표취소</button>
+         <button type="button" class="btn btn-delete cl-close">닫기</button>
+        </span>
+       </div>
+       <div style="text-align:center;font-weight:700;padding:6px;background:#f3f5f8;border:1px solid #d5d9e0;margin-bottom:6px">이익잉여금처분계산서처분</div>
+       <div class="cl-grid" style="flex:1 1 auto;min-height:0;overflow:auto"></div>
+      </div>`);
+     if (this.clPop) { this.clPop.close(); this.clPop = null; }
+     this.clPop = new PopupDraggable('결산 전표처리 — 제 ' + term + ' 기');
+     this.clPop.open({width: 1000, height: 680, $content: $c});
+     $c.find('.cl-date').val(iso(procdate));
+     const g = new EditTable($c.find('.cl-grid')[0], {
+      saveKey: 'fs_retained_closing', readOnly: true, emptyText: '자료가 없습니다.', sortable: false,
+      columns: [
+       {key: 'cdnm', header: '적요', width: '1.4*'},
+       {key: 'lacccd', header: '계정', width: 70, align: 'center'},
+       {key: 'laccnm', header: '계정명', width: '1.4*'},
+       {key: 'dramt', header: '차변', width: '1*', align: 'right', format: amt0, sum: true},
+       {key: 'cramt', header: '대변', width: '1*', align: 'right', format: amt0, sum: true},
+       {key: '_slip', header: '전표', width: 130, align: 'center'}
+      ]
+     });
+     let cur = null;
+     const show = d => {
+      cur = d || {};
+      (cur.rows || []).forEach(r => r._slip = r.spdate ? r.spdate + '/' + r.spnum : '');
+      g.setData(cur.rows || []);
+      $c.find('.cl-state').text(cur.slip ? '전표처리된 자료' : (cur.saved ? '저장된 자료' : '새로 만든 자료 (저장 전)'));
+      // 원본 RetrieveEnd : 전표가 있으면 「전표취소」, 없으면 「전표처리」
+      $c.find('.cl-slip').toggle(!cur.slip); $c.find('.cl-cancel').toggle(!!cur.slip);
+     };
+     const load = renew => AjaxUtil.getAsyncData(url + '/read', {term, renew: renew ? '1' : '0'}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      show(res && res.data);
+      if (renew) $c.find('.cl-state').text('다시 계산한 미리보기 (저장 전)');
+     });
+     $c.find('.cl-renew').on('click', () => load(true));
+     const rows = () => g.getView().map(r => ({repcd: r.repcd, seq: r.seq, cdnm: r.cdnm, lacccd: r.lacccd, laccnm: r.laccnm,
+      dramt: Number(r.dramt) || 0, cramt: Number(r.cramt) || 0, spdate: r.spdate || '', spnum: r.spnum || '', spseq: r.spseq || ''}));
+     $c.find('.cl-close').on('click', () => { if (this.clPop) { this.clPop.close(); this.clPop = null; } });
+     $c.find('.cl-save').on('click', () => Alert.confirm('확인', '저장하시겠습니까?', () =>
+      AjaxUtil.postJsonData(url + '/save', {term, rows: rows()}, res => {
+       if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+       Notify.success('저장되었습니다.'); load();
+      })));
+     $c.find('.cl-del').on('click', () => Alert.confirm('확인', '처분 내역을 삭제하시겠습니까?\n(전표는 지우지 않습니다. 전표가 있으면 먼저 전표취소 하세요)', () =>
+      AjaxUtil.postJsonData(url + '/delete', {term}, res => {
+       if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+       Notify.success('삭제되었습니다.'); load();
+      })));
+     $c.find('.cl-slip').on('click', () => {
+      const pd = digits($c.find('.cl-date').val());
+      if (pd.length !== 8) { Alert.alert('확인', '처리확정일자를 입력하세요.'); return; }
+      Alert.confirm('확인', '전표처리 하시겠습니까?\n전표일자 : ' + dot(pd), () =>
+       AjaxUtil.postJsonData(url + '/slip', {term, procdate: pd, rows: rows()}, res => {
+        if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+        const d = (res && res.data) || {};
+        Alert.alert('확인', '전표처리가 완료되었습니다.\n전표일자 ' + dot(d.spdate) + ' / 첫 전표번호 ' + (d.spnum || ''));
+        load();
+       }));
+     });
+     $c.find('.cl-cancel').on('click', () => {
+      const list = [...new Set((cur && cur.rows || []).filter(r => r.spdate).map(r => dot(r.spdate) + ' / ' + r.spnum))];
+      Alert.confirm('확인', '아래 전표 ' + list.length + '장을 삭제합니다. 되돌릴 수 없습니다.\n' + list.join('\n') + '\n\n전표를 취소하시겠습니까?', () =>
+       AjaxUtil.postJsonData(url + '/cancel', {term}, res => {
+        if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+        Notify.success('전표가 삭제되었습니다.'); load();
+       }));
+     });
+     load();
+    }
+
+    save() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '저장할 자료가 없습니다.'); return; }
+     const stoday = digits($('#cStoday').val());
+     if (stoday.length !== 8) { Alert.alert('확인', '처분확정일을 입력하세요.'); return; }
+     Alert.confirm('확인', '저장하시겠습니까?', () => {
+      const body = {term: $('#cTerm').val(), stoday, rows: rows.map(r => ({seq: r.seq, acccd: r.acccd, accnm: r.accnm, formnm: r.formnm,
+       dramt: Number(r.dramt) || 0, cramt: Number(r.cramt) || 0, pdramt: Number(r.pdramt) || 0, pcramt: Number(r.pcramt) || 0}))};
+      AjaxUtil.postJsonData(this.url + '/save', body, res => {
+       if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+       Notify.success('저장되었습니다.');
+       this.search(false);
+      });
+     });
+    }
+
+    // 원본 b_2 : dw_1 → dw_print
+    print() {
+     const rows = this.grid.getView(), d = this.res || {};
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     const w = window.open('', '_blank', 'width=1000,height=800');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     const body = rows.map(r => `<tr class="${isHead(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt(r.dramt)}</td><td class="r">${amt(r.cramt)}</td><td class="r">${amt(r.pdramt)}</td><td class="r">${amt(r.pcramt)}</td></tr>`).join('');
+     w.document.open();
+     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>이익잉여금처분계산서</title><style>
+      @page { size: A4 portrait; margin: 14mm; }
+      body { font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 10pt; margin: 0; }
+      h1 { text-align: center; font-size: 18pt; letter-spacing: 6px; margin: 0 0 14px; }
+      .sub { display: flex; justify-content: space-between; margin: 2px 0; font-size: 9.5pt; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      th, td { border: 1px solid #333; padding: 5px 6px; }
+      th { background: #f0f0f0; }
+      td.nm { white-space: pre; } td.r { text-align: right; }
+      tr.b td { font-weight: 700; }
+     </style></head><body>
+      <h1>이 익 잉 여 금 처 분 계 산 서</h1>
+      <div class="sub"><span>제 ${esc(d.term)} 기 ${esc(dot(d.frdate))} 부터 ${esc(dot(d.todate))} 까지</span><span>처분확정일 ${esc(dot(digits($('#cStoday').val())))}</span></div>
+      <div class="sub"><span>${d.pterm ? '제 ' + esc(d.pterm) + ' 기 ' : ''}${esc(dot(d.pfrdate))} 부터 ${esc(dot(d.ptodate))} 까지</span><span>${d.ptoday ? '처분확정일 ' + esc(dot(d.ptoday)) : ''}</span></div>
+      <div class="sub"><span>${esc(d.spjangnm || '')}</span><span>(단위 : 원)</span></div>
+      <table><thead>
+       <tr><th rowspan="2">과 목</th><th colspan="2">제 ${esc(d.term)} 기 (당기)</th><th colspan="2">${d.pterm ? '제 ' + esc(d.pterm) + ' 기 ' : ''}(전기)</th></tr>
+       <tr><th>금 액</th><th>합 계</th><th>금 액</th><th>합 계</th></tr>
+      </thead><tbody>${body}</tbody></table>
+      <script>window.onload = function () { window.print(); };<\/script>
+     </body></html>`);
+     w.document.close();
+    }
+   }
+
+   $(function () { new RetainedPage().init(); });
+  </script>
+</th:block>
+</html>

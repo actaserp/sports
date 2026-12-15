@@ -33,8 +33,10 @@ public class CommonNoticeService {
 	public static final String COMMON_FOLDER = "common";
 
 	private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyyMMdd");
-	private static final List<String> BLOCKED_EXT = Arrays.asList(
-		"py", "js", "aspx", "asp", "jsp", "php", "cs", "ini", "htaccess", "exe", "dll", "bat", "cmd", "sh");
+	/** 받을 수 있는 첨부 형식 (2026-12-09 : 막을 목록 → 허용 목록. html · svg · hta · vbs 등 실행 가능한 형식이 올라가던 문제) */
+	private static final List<String> ALLOWED_EXT = Arrays.asList(
+		"pdf", "hwp", "hwpx", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "txt",
+		"jpg", "jpeg", "png", "gif", "bmp", "webp", "zip");
 	private static final long MAX_FILE = 20L * 1024 * 1024;
 
 	@Autowired
@@ -51,20 +53,21 @@ public class CommonNoticeService {
 	public List<Map<String, Object>> list(String keyword) {
 		MapSqlParameterSource p = new MapSqlParameterSource("kw", keyword == null ? "" : keyword.trim());
 		return mainSqlRunner.getRows("""
-				SELECT n.id, n.title, n.from_date, n.to_date, n.target_all, n.popup_yn,
+				SELECT n.id, n.title, n.from_date, n.to_date, n.target_all, n.popup_yn, n.pin_yn,
+				       (SELECT COUNT(DISTINCT h.user_id) FROM notice_hide h WHERE h.kind = 'C' AND h.notice_id = n.id) AS hide_cnt,
 				       to_char(n._created, 'YYYY-MM-DD') AS created,
 				       (SELECT COUNT(*) FROM common_notice_target t WHERE t.notice_id = n.id) AS target_cnt,
 				       (SELECT COUNT(*) FROM common_notice_file f WHERE f.notice_id = n.id) AS file_cnt
 				  FROM common_notice n
 				 WHERE (:kw = '' OR n.title LIKE '%' || :kw || '%' OR n.content LIKE '%' || :kw || '%')
-				 ORDER BY n.id DESC
+				 ORDER BY n.pin_yn DESC, n.id DESC
 				""", p);
 	}
 
 	public Map<String, Object> detail(int id) {
 		MapSqlParameterSource p = new MapSqlParameterSource("id", id);
 		Map<String, Object> n = mainSqlRunner.getRow(
-			"SELECT id, title, content, from_date, to_date, target_all, popup_yn FROM common_notice WHERE id = :id", p);
+			"SELECT id, title, content, from_date, to_date, target_all, popup_yn, pin_yn FROM common_notice WHERE id = :id", p);
 		if (n == null) return null;
 		Map<String, Object> out = new LinkedHashMap<>(n);
 		List<String> targets = new ArrayList<>();
@@ -95,7 +98,7 @@ public class CommonNoticeService {
 	}
 
 	public int save(Integer id, String title, String content, String fromDate, String toDate,
-									String targetAll, String popupYn, List<String> targets, List<MultipartFile> files, Integer userId) {
+									String targetAll, String popupYn, String pinYn, List<String> targets, List<MultipartFile> files, Integer userId) {
 		if (!StringUtils.hasText(title)) throw new IllegalArgumentException("제목을 입력하세요.");
 		String fr = ymd(fromDate), to = ymd(toDate);
 		if (fr == null || to == null) throw new IllegalArgumentException("게시 기간을 입력하세요.");
@@ -110,11 +113,12 @@ public class CommonNoticeService {
 																.addValue("title", title.trim()).addValue("content", content)
 																.addValue("fr", fr).addValue("to", to)
 																.addValue("all", all ? "Y" : "N").addValue("popup", "N".equals(popupYn) ? "N" : "Y")
+																.addValue("pin", "Y".equals(pinYn) ? "Y" : "N")
 																.addValue("uid", userId);
 		if (id == null) {
 			Map<String, Object> r = mainSqlRunner.getRow("""
-					INSERT INTO common_notice (title, content, from_date, to_date, target_all, popup_yn, _created, _creater_id, _modified, _modifier_id)
-					VALUES (:title, :content, :fr, :to, :all, :popup, now(), :uid, now(), :uid)
+					INSERT INTO common_notice (title, content, from_date, to_date, target_all, popup_yn, pin_yn, _created, _creater_id, _modified, _modifier_id)
+					VALUES (:title, :content, :fr, :to, :all, :popup, :pin, now(), :uid, now(), :uid)
 					RETURNING id
 					""", p);
 			id = ((Number) r.get("id")).intValue();
@@ -122,7 +126,7 @@ public class CommonNoticeService {
 			p.addValue("id", id);
 			int n = mainSqlRunner.execute("""
 					UPDATE common_notice SET title = :title, content = :content, from_date = :fr, to_date = :to,
-					       target_all = :all, popup_yn = :popup, _modified = now(), _modifier_id = :uid
+					       target_all = :all, popup_yn = :popup, pin_yn = :pin, _modified = now(), _modifier_id = :uid
 					 WHERE id = :id
 					""", p);
 			if (n == 0) throw new IllegalArgumentException("공지를 찾을 수 없습니다.");
@@ -138,7 +142,7 @@ public class CommonNoticeService {
 		if (files != null)
 			for (MultipartFile f : files) {
 				if (f == null || f.isEmpty()) continue;
-				String name = f.getOriginalFilename();
+				String name = safeName(f.getOriginalFilename());
 				String ext = ext(name);
 				String key = storageService.buildObjectKey(COMMON_FOLDER, FEATURE, UUID.randomUUID() + (ext.isEmpty() ? "" : "." + ext));
 				try (java.io.InputStream in = f.getInputStream()) {
@@ -183,7 +187,7 @@ public class CommonNoticeService {
 		MapSqlParameterSource p = new MapSqlParameterSource("today", LocalDate.now().format(YMD))
 																.addValue("key", dbKey == null ? "" : dbKey).addValue("uid", userId);
 		List<Map<String, Object>> rows = mainSqlRunner.getRows("""
-				SELECT n.id, n.title, n.content, n.from_date AS notice_from_date, n.to_date AS notice_end_date
+				SELECT n.id, n.title, n.content, n.from_date AS notice_from_date, n.to_date AS notice_end_date, n.pin_yn
 				  FROM common_notice n
 				 WHERE n.popup_yn = 'Y'
 				   AND n.from_date <= :today AND n.to_date >= :today
@@ -192,7 +196,7 @@ public class CommonNoticeService {
 				   AND NOT EXISTS (SELECT 1 FROM notice_hide h
 				                    WHERE h.user_id = :uid AND h.kind = 'C' AND h.db_key = '*' AND h.notice_id = n.id
 				                      AND (h.hide_until IS NULL OR h.hide_until > now()))
-				 ORDER BY n.id DESC
+				 ORDER BY n.pin_yn DESC, n.id DESC
 				""", p);
 		List<Map<String, Object>> out = new ArrayList<>();
 		for (Map<String, Object> r : rows) {
@@ -201,6 +205,32 @@ public class CommonNoticeService {
 			m.put("files", files(((Number) r.get("id")).intValue()));
 			out.add(m);
 		}
+		return out;
+	}
+
+	/**
+	 * 확인 현황 : 이 전체공지에 「오늘 하루 안보기」 · 「다시 안보기」를 누른 계정 (= 공지를 보고 닫은 사람)
+	 *  거래처는 계정의 db_key 로 붙인다. 오늘 하루는 다음 날 0시가 지나면 다시 뜬다 (기록은 남음)
+	 */
+	public Map<String, Object> hideStats(int noticeId) {
+		List<Map<String, Object>> rows = mainSqlRunner.getRows("""
+				SELECT COALESCE(MAX(x.spjangnm), u.db_key, '') AS spjangnm, COALESCE(u.db_key, '') AS db_key,
+				       u.username, COALESCE(u.first_name, '') AS name,
+				       CASE WHEN h.hide_until IS NULL THEN '다시 안보기' ELSE '오늘 하루' END AS mode,
+				       to_char(h._created, 'YYYY-MM-DD HH24:MI') AS at
+				  FROM notice_hide h
+				  JOIN auth_user u ON u.id = h.user_id
+				  LEFT JOIN tb_xa012 x ON x.spjangcd = u.db_key
+				 WHERE h.kind = 'C' AND h.notice_id = :id
+				 GROUP BY u.db_key, u.username, u.first_name, h.hide_until, h._created
+				 ORDER BY 1, u.username
+				""", new MapSqlParameterSource("id", noticeId));
+		Set<String> keys = new HashSet<>();
+		rows.forEach(r -> keys.add(String.valueOf(r.get("db_key"))));
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("users", rows.size());
+		out.put("tenants", keys.size());
+		out.put("rows", rows);
 		return out;
 	}
 
@@ -260,7 +290,9 @@ public class CommonNoticeService {
 	private void checkFile(MultipartFile f) {
 		if (f == null || f.isEmpty()) return;
 		if (f.getSize() > MAX_FILE) throw new IllegalArgumentException("파일 크기가 20MB를 넘습니다: " + f.getOriginalFilename());
-		if (BLOCKED_EXT.contains(ext(f.getOriginalFilename()))) throw new IllegalArgumentException("허용되지 않는 파일 형식입니다: " + f.getOriginalFilename());
+		if (!ALLOWED_EXT.contains(ext(f.getOriginalFilename())))
+			throw new IllegalArgumentException("허용되지 않는 파일 형식입니다: " + f.getOriginalFilename()
+				+ " (가능: " + String.join(", ", ALLOWED_EXT) + ")");
 	}
 
 	private void deleteObject(String key) {
@@ -269,6 +301,19 @@ public class CommonNoticeService {
 		} catch (Exception e) {
 			log.error("[CommonNotice] NCP 파일 삭제 오류 (key={}): {}", key, e.getMessage(), e);
 		}
+	}
+
+	/** 파일 이름 정리 : 경로(\ /) · 제어 문자 · 따옴표 제거, 200자까지 */
+	private static String safeName(String name) {
+		String n = name == null ? "" : name;
+		n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
+		n = n.replaceAll("[\\p{Cntrl}\"<>|:*?]", "").trim();
+		if (n.isEmpty()) n = "file";
+		if (n.length() > 200) {
+			String e = ext(n);
+			n = n.substring(0, 200 - (e.isEmpty() ? 0 : e.length() + 1)) + (e.isEmpty() ? "" : "." + e);
+		}
+		return n;
 	}
 
 	private static String ext(String name) {

@@ -252,6 +252,17 @@
     </style>
 
 
+    <link rel="manifest" th:href="@{/manifest.json}">
+    <meta name="theme-color" content="#1F4E8C">
+    <script th:inline="none">
+        /* 앱 설치(PWA) — 저장 기능 없는 서비스워커만 등록 (2026-12-09) */
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+            window.addEventListener('load', function () {
+                var base = (document.querySelector('link[rel=manifest]').getAttribute('href') || '/manifest.json').replace(/manifest\.json.*$/, '');
+                navigator.serviceWorker.register(base + 'sw.js', {scope: base}).catch(function (e) { console.log('SW 등록 실패', e); });
+            });
+        }
+    </script>
 </head>
 <body>
 <div id="loader2">

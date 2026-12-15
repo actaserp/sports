@@ -1,0 +1,151 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 합계잔액시산표 (원본 w_book22 / d_book22 · d_book22_mon · d_book22_print · d_book22_print_land) -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .fs-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .fs-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .fs-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .fs-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .fs-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .fs-btns { display: flex; gap: 6px; }
+    .fs-btns .btn { white-space: nowrap; }
+    .fs-chk { display: inline-flex; align-items: center; gap: 4px; height: 34px; }
+    #grid td.fs-nm { white-space: pre; }
+    #grid tr.fs-b td { font-weight: 700; }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section fs-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cNto">기준일자</label></dt><dd><input type="date" id="cNto"></dd></dl>
+          <dl><dt>&nbsp;</dt><dd><label class="fs-chk"><input type="checkbox" id="cMon"> 당월</label></dd></dl>
+          <dl><dt><label for="cPrt">출력옵션</label></dt>
+            <dd><select id="cPrt"><option value="0">세로출력</option><option value="1">가로출력</option></select></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="fs-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script th:src="@{/js/finance/acc-detail-popup.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const amt = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');   // 인쇄 : 0 → 빈칸
+   const amt0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');                    // 화면 : 0 도 표시
+   const dot = d => { d = digits(d); return d.length === 8 ? d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6) : ''; };
+   const iso = d => { const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+   // 원본 Summary : sum( if ( spyn = '1', 칸, 0 ))  → 집계 계정만
+   const sumSp = key => rows => rows.reduce((a, r) => a + (String(r.spyn).trim() === '1' ? Number(r[key]) || 0 : 0), 0);
+   const KEYS = ['ndramt', 'ncramt', 'bdramt', 'bcramt'];
+
+   class TrialPage {
+    constructor() {
+     this.url = '/api/finance/trial_balance';
+     this.res = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_trial_balance', countEl: '#gridCount', readOnly: true, emptyText: '자료가 없습니다.',
+      footerLabel: '합 계', footerLabelKey: 'formnm',
+      rowClass: r => String(r.spyn).trim() !== '1' ? 'fs-b' : '',
+      columns: [
+       {key: 'ndramt', header: '차변잔액', width: '1*', align: 'right', format: amt0, sum: sumSp('ndramt')},
+       {key: 'ncramt', header: '차변합계', width: '1*', align: 'right', format: amt0, sum: sumSp('ncramt')},
+       {key: 'formnm', header: '과목', width: '1.6*', cellClass: 'fs-nm'},
+       {key: 'bdramt', header: '대변합계', width: '1*', align: 'right', format: amt0, sum: sumSp('bdramt')},
+       {key: 'bcramt', header: '대변잔액', width: '1*', align: 'right', format: amt0, sum: sumSp('bcramt')}
+      ],
+      // 원본 dw_1 DoubleClicked → (w_book22_pop02 선택) → w_book22_pop (d_book22_pop · d_book01 / d_book01_01)
+      //  TODO : w_book22_pop02 · w_book22_pop03 자료를 받으면 선택창 연결. 지금은 바로 w_book22_pop 을 연다
+      onDblClick: r => {
+       if (!r.acccd) return;
+       const to = digits($('#cNto').val()), mon = $('#cMon').is(':checked');
+       const fr = mon ? to.slice(0, 6) + '01' : to.slice(0, 4) + '0101';
+       AccDetailPopup.choose({indate: fr.slice(0, 4) + '0000', frdate: fr, todate: to, acccd: r.acccd, accnm: r.formnm,
+        spjangnm: (this.res && this.res.spjangnm) || '', extra: true});
+      }
+     });
+    }
+
+    init() {
+     // 원본 open : 기준일자 = 오늘, 바로 조회
+     $('#cNto').val(iso(new Date()));
+     $('#btnSearch').on('click', () => this.search());
+     $('#cMon').on('change', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => {
+      if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+      this.grid.exportXlsx('합계잔액시산표_' + digits($('#cNto').val()));
+     });
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    search() {
+     const n = $('#cNto').val();
+     if (!n) { Alert.alert('확인', '기준일자를 입력하세요.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', {ntodate: n, flag: $('#cMon').is(':checked') ? '1' : '0'}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.res = (res && res.data) || {};
+      this.grid.setData(this.res.rows || []);
+     });
+    }
+
+    // 원본 ue_print_retrieve : prtflag 0 → d_book22_print (세로), 1 → d_book22_print_land (가로)
+    print() {
+     const rows = this.grid.getView(), d = this.res || {};
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     const land = $('#cPrt').val() === '1';
+     const w = window.open('', '_blank', 'width=1100,height=800');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     const tot = {}; KEYS.forEach(k => tot[k] = sumSp(k)(rows));
+     const fr = String(d.nfrdate || '').endsWith('0000') ? String(d.nfrdate).slice(0, 4) + '0101' : d.nfrdate;
+     const body = rows.map(r => `<tr class="${String(r.spyn).trim() !== '1' ? 'b' : ''}">
+       <td class="r">${amt(r.ndramt)}</td><td class="r">${amt(r.ncramt)}</td><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt(r.bdramt)}</td><td class="r">${amt(r.bcramt)}</td></tr>`).join('');
+     w.document.open();
+     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>합계잔액시산표</title><style>
+      @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 12mm; }
+      body { font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 9.5pt; margin: 0; }
+      h1 { text-align: center; font-size: 18pt; letter-spacing: 6px; margin: 0 0 10px; }
+      .sub { display: flex; justify-content: space-between; margin: 2px 0 6px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border: 1px solid #333; padding: 4px 6px; }
+      th { background: #f0f0f0; }
+      thead { display: table-header-group; }
+      td.nm { white-space: pre; } td.r { text-align: right; }
+      tr.b td { font-weight: 700; } tfoot td { font-weight: 700; background: #f7f7f7; }
+     </style></head><body>
+      <h1>합 계 잔 액 시 산 표</h1>
+      <div class="sub"><span>${esc(dot(fr))} 부터 ${esc(dot(d.ntodate))} 까지</span><span>${esc(d.spjangnm || '')} &nbsp; (단위 : 원)</span></div>
+      <table><thead><tr><th>차 변 잔 액</th><th>차 변 합 계</th><th>과 목</th><th>대 변 합 계</th><th>대 변 잔 액</th></tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr><td class="r">${amt(tot.ndramt)}</td><td class="r">${amt(tot.ncramt)}</td><td style="text-align:center">합 계</td>
+       <td class="r">${amt(tot.bdramt)}</td><td class="r">${amt(tot.bcramt)}</td></tr></tfoot></table>
+      <script>window.onload = function () { window.print(); };<\/script>
+     </body></html>`);
+     w.document.close();
+    }
+   }
+
+   $(function () { new TrialPage().init(); });
+  </script>
+</th:block>
+</html>

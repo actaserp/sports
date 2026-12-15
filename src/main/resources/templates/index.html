@@ -334,6 +334,17 @@
         .con_area .tab-content > .tab-pane,
         .con_area .nth-tabs-frame { height: 100% !important; }
     </style>
+    <link rel="manifest" th:href="@{/manifest.json}">
+    <meta name="theme-color" content="#1F4E8C">
+    <script th:inline="none">
+        /* 앱 설치(PWA) — 저장 기능 없는 서비스워커만 등록 (2026-12-09) */
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+            window.addEventListener('load', function () {
+                var base = (document.querySelector('link[rel=manifest]').getAttribute('href') || '/manifest.json').replace(/manifest\.json.*$/, '');
+                navigator.serviceWorker.register(base + 'sw.js', {scope: base}).catch(function (e) { console.log('SW 등록 실패', e); });
+            });
+        }
+    </script>
 </head>
 
 <body>
@@ -1323,6 +1334,50 @@
            mode: today = 오늘 하루(내일 0시까지), forever = 다시 안보기
            kind: C = 전체공지(운영사가 올린 거래처 공통 공지), T = 우리 사업장 공지 */
         var NOTICE_API = '/api/system/common_notice';
+
+        /* 전체공지 본문 : 글자로 넣되 http(s) 주소만 <a> 로 만든다 (HTML 은 해석하지 않음) */
+        function linkifyInto(el, text) {
+            var re = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, last = 0, m;
+            text = String(text);
+            while ((m = re.exec(text)) !== null) {
+                if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+                var a = document.createElement('a');
+                a.href = m[0]; a.textContent = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+                a.style.color = '#2f5cff'; a.style.textDecoration = 'underline'; a.style.wordBreak = 'break-all';
+                el.appendChild(a);
+                last = m.index + m[0].length;
+            }
+            if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+        }
+
+        /* 공지 본문 HTML 정리 (2026-12-09 보안)
+         *  사업장 공지는 편집기 HTML 을 그대로 보여 준다 → 허용한 태그 · 속성만 남기고 스크립트 · on 이벤트 · javascript: 링크를 지운다 */
+        function safeNoticeHtml(html) {
+            var OK_TAG = /^(p|br|div|span|b|strong|i|em|u|s|strike|sub|sup|font|h[1-6]|ul|ol|li|table|thead|tbody|tfoot|tr|td|th|colgroup|col|caption|blockquote|pre|code|hr|a|img|center)$/i;
+            var OK_ATTR = /^(href|src|alt|title|style|class|align|valign|width|height|colspan|rowspan|border|cellpadding|cellspacing|color|size|face|target)$/i;
+            var doc = new DOMParser().parseFromString('<div>' + String(html) + '</div>', 'text/html');
+            var root = doc.body.firstChild;
+            (function walk(node) {
+                Array.prototype.slice.call(node.childNodes).forEach(function (c) {
+                    if (c.nodeType === 8) { c.remove(); return; }                 // 주석
+                    if (c.nodeType !== 1) return;                                // 글자
+                    if (!OK_TAG.test(c.tagName)) {
+                        if (/^(script|style|iframe|object|embed|form|input|button|textarea|select|link|meta|base|svg|math|frame|frameset)$/i.test(c.tagName)) { c.remove(); return; }
+                        while (c.firstChild) node.insertBefore(c.firstChild, c);   // 모르는 태그는 껍데기만 벗긴다
+                        c.remove(); return;
+                    }
+                    Array.prototype.slice.call(c.attributes).forEach(function (a) {
+                        var v = String(a.value || '').replace(/[\u0000-\u0020]/g, '').toLowerCase();
+                        if (!OK_ATTR.test(a.name)) { c.removeAttribute(a.name); return; }
+                        if ((a.name === 'href' || a.name === 'src') && !/^(https?:|mailto:|tel:|\/|#|data:image\/(png|jpe?g|gif|webp);)/.test(v)) c.removeAttribute(a.name);
+                        if (a.name === 'style' && /(expression|url\s*\(|javascript:|behavior)/.test(v)) c.removeAttribute(a.name);
+                    });
+                    if (c.tagName === 'A') { c.setAttribute('target', '_blank'); c.setAttribute('rel', 'noopener noreferrer'); }
+                    walk(c);
+                });
+            })(root);
+            return root.innerHTML;
+        }
         function hideNotice(n, mode) {
             $.ajax({
                 url: withCtx(NOTICE_API + '/hide'), type: 'POST',
@@ -1457,7 +1512,7 @@
             /* 3. 제목 (전체공지는 표시를 붙인다) */
             var kindEl = null;
             if (n.kind === 'C') {
-                kindEl = document.createElement('div'); kindEl.className = 'nf-kind'; kindEl.textContent = '전체공지';
+                kindEl = document.createElement('div'); kindEl.className = 'nf-kind'; kindEl.textContent = n.pin_yn === 'Y' ? '📌 중요 전체공지' : '전체공지';
             }
             var titleEl = document.createElement('div'); titleEl.className = 'nf-title-text';
             titleEl.textContent = n.title;
@@ -1466,10 +1521,10 @@
             var body = document.createElement('div');
             if (n.kind === 'C') {
                 body.className = 'nf-body plain';
-                body.textContent = n.content || '';
+                linkifyInto(body, n.content || '');   // 글자는 그대로, https:// 주소만 링크로 (2026-12-09)
             } else {
                 body.className = 'nf-body';
-                body.innerHTML = n.content || '';
+                body.innerHTML = safeNoticeHtml(n.content || '');   // 편집기 HTML 에서 스크립트 · 이벤트 속성 제거
             }
 
             /* 5. 메타(종료일) */
@@ -2070,6 +2125,64 @@
         return 'alarm';
     }
 
+    /* ══ 다른 탭 · 다른 프로그램을 쓰는 중에도 알림 보이기 (2026-12-09) ══
+     *  - 우리 화면이 안 보일 때(다른 탭 · 최소화 · 다른 프로그램)만 윈도우 바탕화면 알림을 띄운다. 보고 있을 때는 지금처럼 토스트만.
+     *  - 탭 제목에 「(n) 새 알림」을 깜빡여 표시하고, 화면으로 돌아오면 원래대로.
+     *  - 알림 허용은 브라우저 규칙상 사용자가 화면을 한 번 누를 때 묻는다 (처음 한 번). */
+    var DeskNotify = (function () {
+        var baseTitle = document.title, unseen = 0, blink = null, on = false;
+        var supported = 'Notification' in window;
+
+        function away() { return document.hidden || !document.hasFocus(); }
+
+        function startBlink() {
+            if (blink) return;
+            blink = setInterval(function () {
+                on = !on;
+                document.title = on ? '(' + unseen + ') 새 알림' : baseTitle;
+            }, 1000);
+        }
+        function reset() {
+            unseen = 0;
+            if (blink) { clearInterval(blink); blink = null; }
+            document.title = baseTitle;
+        }
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) reset(); });
+        window.addEventListener('focus', reset);
+
+        // 처음 화면을 누를 때 한 번만 허용을 묻는다
+        document.addEventListener('click', function ask() {
+            document.removeEventListener('click', ask, true);
+            if (supported && Notification.permission === 'default') {
+                try { Notification.requestPermission(); } catch (e) {}
+            }
+        }, true);
+
+        function plain(s) {   // 알림 글은 태그 없이 글자만
+            var d = document.createElement('div'); d.innerHTML = String(s == null ? '' : s);
+            return (d.textContent || '').trim();
+        }
+
+        return {
+            /** title · body : 보여 줄 글, tag : 같은 알림이 겹치지 않게 */
+            show: function (title, body, tag) {
+                if (!away()) return;
+                unseen++;
+                startBlink();
+                if (!supported || Notification.permission !== 'granted') return;
+                try {
+                    var n = new Notification(plain(title) || '알림', {
+                        body: plain(body).slice(0, 200),
+                        tag: tag ? String(tag) : undefined,
+                        icon: withCtx('/api/logo?type=LOGO_A')
+                    });
+                    n.onclick = function () { window.focus(); n.close(); };
+                    setTimeout(function () { n.close(); }, 10000);
+                } catch (e) {}
+            }
+        };
+    })();
+
     function sseConnect() {
 
         const spjangcd = sessionStorage.getItem("spjangcd");
@@ -2082,6 +2195,7 @@
         eventSource.addEventListener("SYSTEM", function (e) {
             if (e.data) {
                 Notify.success(e.data);
+                DeskNotify.show('🔔 시스템 알림', e.data, 'sys');
             }
         });
 
@@ -2095,6 +2209,8 @@
             alarmList.unshift(noti);      // 🔥 데이터만 쌓기
             increaseAlarmCount();         // 🔔 숫자만 증가
             showToast(noti);
+            DeskNotify.show((getUiType(noti) === 'message' ? '✉️ 메시지 · ' : '🔔 알림 · ') + (noti.senderUserName || noti.senderUserId || ''),
+                noti.message, 'n' + (noti.notiId || ''));
         });
 
         // ✅ 신규 코멘트
@@ -2109,6 +2225,7 @@
 
             // 🔥 동일 토스트 사용
             showToast(comment);
+            DeskNotify.show('💬 답장 · ' + (comment.senderUserName || comment.senderUserId || ''), comment.message, 'c' + (comment.notiId || ''));
         });
 
         // ✅ 연결 확인

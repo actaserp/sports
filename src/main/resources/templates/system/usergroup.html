@@ -90,7 +90,7 @@
                   <label for="description">설명</label>
                 </th>
                 <td>
-                  <input type="text" id="description" name="description" style="width: 100%;">
+                  <textarea id="description" name="description" rows="2" style="width: 100%; resize: vertical; line-height: 1.4; padding: 6px 8px;"></textarea>
                 </td>
                 <th>
                   <label for="name">
@@ -128,8 +128,8 @@
     let columns = [
       {binding: 'id', header: 'id', width: 120, align: 'center', visible: false},
       {binding: 'code', header: '코드', width: 120, align: 'center'},
-      {binding: 'name', header: '그룹명', width: 250, align: 'center',},
-      {binding: 'description', header: '설명', width: '*', align: 'center',},
+      {binding: 'name', header: '그룹명', width: 250, align: 'center', wordWrap: true},
+      {binding: 'description', header: '설명', width: '*', align: 'center', wordWrap: true},   // 긴 글은 줄바꿈해 다 보이게
       {binding: 'gmenu', header: 'Dashboard', width: '*', align: 'center', visible: false},
       {binding: 'gmenuname', header: 'Dashboard', width: '*', align: 'center'},
       /*{binding: '', header: '', width: "*", align: 'left'},*/
@@ -165,6 +165,11 @@
         isReadOnly: true,
         itemsSource: viewdata
       });
+      // 줄바꿈된 칸에 맞춰 행 높이를 자동으로 (자료를 불러올 때 · 칸 너비를 바꿀 때)
+      theGrid.loadedRows.addHandler(s => s.autoSizeRows());
+      theGrid.resizedColumn.addHandler(s => s.autoSizeRows());
+      window.addEventListener('resize', () => setTimeout(() => theGrid.autoSizeRows(), 50));
+      theGrid.autoSizeRows();
 
       theGrid.hostElement.addEventListener('dblclick', function (e) {
         let selectedItem = theGrid.selectedItems[0];
@@ -215,7 +220,7 @@
       let result = AjaxUtil.getSyncData(url + '/detail', param);
       if (result.success) {
         FormUtil.BindDataForm(result.data, $('#usergroupForm'));
-        $('#description').text(result.data.description);
+        $('#description').val(result.data.description);
 
         //if (result.disabled == false) {
         //    $('#disabled').prop('checked', true);
@@ -247,7 +252,7 @@
 
       $('#id').val('');
       $('#usergroupForm')[0].reset();
-      $('#description').text('');
+      $('#description').val('');
 
       $('#usergroupForm #code').attr('readonly', false);
       $('#usergroupForm input').each(function () {
@@ -377,7 +382,7 @@
 
         $('#id').val('');
         $('#usergroupForm')[0].reset();
-        $('#description').text('');
+        $('#description').val('');
 
         $('#usergroupForm #code').attr('readonly', false);
         $('#usergroupForm input').each(function () {

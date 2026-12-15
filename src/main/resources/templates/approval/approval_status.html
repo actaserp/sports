@@ -2,9 +2,35 @@
 <link href="https://code.jquery.com/ui/1.12.1/themes/smoothness/jquery-ui.css" rel="stylesheet">
 <link href="/css/import.css" rel="stylesheet"/>
 <link href="/resource/ax5ui/ax5ui.all.css" rel="stylesheet"/>
-<style>
-</style>
 <th:block layout:fragment="content">
+<style>
+  /* 달력 : 주아이 프로젝트 현황(dash_project) 달력과 같은 모양 */
+  .calendar-wrap{height:calc(100% - 46px);}
+  #calendar{height:100%;}
+  #calendar .cal{border:0;border-radius:14px;background:#fff;overflow:hidden;height:100%;display:flex;flex-direction:column;}
+  #calendar .cal-h{display:flex;align-items:center;gap:10px;padding:6px 0 10px;flex-wrap:wrap;}
+  #calendar .nav{display:inline-flex;align-items:center;gap:6px;}
+  #calendar .nav button{height:30px;min-width:30px;border-radius:8px;border:1px solid #C9D3DB;background:#fff;cursor:pointer;
+      font:800 13px 'Noto Sans KR','Pretendard','Malgun Gothic',sans-serif;color:#15222B;padding:0 9px;}
+  #calendar .nav button:hover{background:#f5f7f9;}
+  #calendar .nav .per{font-size:15px;font-weight:800;min-width:110px;text-align:center;color:#15222B;}
+  #calendar .cal-lg{display:flex;gap:6px;margin-left:auto;font-size:12px;flex-wrap:wrap;}
+  #calendar .cal-lg span{display:inline-flex;align-items:center;gap:4px;border:1px solid #e1e6ee;border-radius:12px;padding:3px 10px;color:#3B4A54;}
+  #calendar .cal-lg i{display:inline-block;width:10px;height:10px;border-radius:2px;}
+  #calendar .cal-w{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #E3E8EC;}
+  #calendar .wd{padding:5px 10px;font-size:12.5px;font-weight:800;text-align:left;background:#F5F7F9;border-bottom:1px solid #E3E8EC;color:#15222B;}
+  #calendar .cd{min-height:0;overflow:hidden;border-right:1px solid #EEF2F4;border-bottom:1px solid #EEF2F4;padding:4px 6px;min-width:0;cursor:pointer;}
+  #calendar .cd:nth-child(7n){border-right:0;}
+  #calendar .cd:hover{background:#f7f9fc;}
+  #calendar .cd.cd-oth{background:#fafbfc;} #calendar .cd.cd-oth .cdn{color:#c3cad6 !important;}
+  #calendar .cdn{font-size:12.5px;font-weight:800;color:#15222B;margin-bottom:1px;}
+  #calendar .cd.cd-sun .cdn, #calendar .cd.cd-hol .cdn{color:#B3361F;} #calendar .cd.cd-sat .cdn{color:#1F4E8C;}
+  #calendar .cdn small{font-size:10px;font-weight:600;margin-left:4px;color:#B3361F;}
+  #calendar .cd.cd-today .cdn{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:#1F4E8C;color:#fff !important;}
+  #calendar .cd.cd-sel{box-shadow:inset 0 0 0 2px #4a78c2;}
+  #calendar .ce{font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:6px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+</style>
+
 
   <!--- (레이아웃) Contents 영역 -->
   <div class="layout-contents">
@@ -22,13 +48,10 @@
         <li>결재 현황</li>
       </ul>
     </div>
-    <div class="tab-wrap">
-      <div class="tab-contents">
-        <!-- Section -->
-        <section class="tab-item" id="tab1" style="height: 880px; margin-bottom: 10px">
-          <div class="row" style="display: flex;">
+    <div id="tab1" style="margin-bottom: 10px">
+          <div style="display: flex; gap: 15px; align-items: stretch;">
             <!-- 왼쪽 섹션: 50% 차지 -->
-            <section style="box-sizing: border-box; height: 800px; margin-right: 20px; border-radius: 10px; ">
+            <section class="section" style="box-sizing: border-box; flex: 1; min-width: 0; height: 800px;">
               <div class="title-wrap">
                 <h3>결재 현황</h3>
                 <div class="btn-wrap">
@@ -39,14 +62,14 @@
               </div>
             </section>
             <!-- 오른쪽 섹션을 감싸는 div -->
-            <div style="flex-direction: column; width: 40%;">
+            <div style="display: flex; flex-direction: column; width: 40%; gap: 15px;">
               <!-- 위쪽 섹션 -->
-              <section style=" box-sizing: border-box;">
+              <section class="section" style="box-sizing: border-box; flex: 0 0 auto;">
                 <div style="margin-bottom: 15px">
                   <h3 id="year-status">2024년 결재 현황</h3>
                 </div>
-                <div class="tab-contents">
-                  <div class="row">
+                <div>
+                  <div>
                     <div class="section-card-wrap" style="gap: 5px">
                       <section
                           class="fetchCard"
@@ -113,8 +136,8 @@
               </section>
 
               <!-- 아래쪽 섹션 (넓게 설정) -->
-              <section style="flex: 1; box-sizing: border-box; margin-top: 20px;">
-                <div class="tab-item-sub" id="tab1_2">
+              <section class="section" style="flex: 1; box-sizing: border-box;">
+                <div id="tab1_2">
                   <div class="section-top" style="margin-top: 10px;">
                     <div class="search-wrap">
                       <dl>
@@ -122,22 +145,20 @@
                           작성일자<span class="eq">*</span>
                         </dt>
                         <dd>
-                          <ul class="date-box">
-                            <li>
-                              <input id="startDate2" name="startDate" type="date">
-                              <label class="hide" for="startDate2">시작일</label>
-                            </li>
-                            <li>
-                              <input id="endDate2" name="endDate" type="date">
-                              <label class="hide" for="endDate2">종료일</label>
-                            </li>
-                            <li>
-                              <a class="btn btn-delete" id="btn-srch" onclick="fetchListData();initDatas();" title="검색">
-                                <img alt="검색 아이콘" th:src="@{/images/icon/btn-srch.svg}">
-                                검색
-                              </a>
-                            </li>
-                          </ul>
+                          <div class="srch-box">
+                            <input id="startDate2" name="startDate" type="date">
+                            <span class="slow_sign">~</span>
+                            <input id="endDate2" name="endDate" type="date">
+                          </div>
+                        </dd>
+                      </dl>
+                      <dl>
+                        <dt>&nbsp;</dt>
+                        <dd>
+                          <button class="btn btn-delete" id="btn-srch" type="button" onclick="fetchListData();initDatas();" title="검색">
+                            <img alt="검색 아이콘" th:src="@{/images/icon/btn-srch.svg}">
+                            검색
+                          </button>
                         </dd>
                       </dl>
                     </div>
@@ -153,8 +174,6 @@
               </section>
             </div>
           </div>
-        </section>
-      </div>
     </div>
   </div> <!--//tab-contens end-->
 </th:block>
@@ -265,95 +284,98 @@
     /* 캘린더 =====================================================*/
     initCalendar() {
      let _this = this;
-     const calendarEl = document.getElementById('calendar');
-     if (!calendarEl) return;
+     if (!document.getElementById('calendar')) return;
+     const n = new Date();
+     _this.calYM = new Date(n.getFullYear(), n.getMonth(), 1);
+     _this.calHol = {};      // 'yyyy-MM-dd' → 공휴일 이름
+     _this.calEv = {};       // 'yyyy-MM-dd' → {결재대기: n, ...}
+     _this.calSel = null;
+     _this.renderCal();
+     _this.loadCalendarEvents();
 
-     _this.calendar = new FullCalendar.Calendar(calendarEl, {
-      locale: 'ko',
-      headerToolbar: {
-       left: 'prev,next today',
-       center: 'title',
-       right: 'dayGridMonth',
-      },
-      initialView: 'dayGridMonth',
-      height: 714,
-      dayHeaderFormat: {weekday: 'short'},
-      views: {
-       dayGridMonth: {
-        dayCellContent: (arg) => arg.dayNumberText.replace('일', '')
-       }
-      },
-      dateClick: (info) => {
-       $('#startDate2').val(info.dateStr);
-       $('#endDate2').val(info.dateStr);
-       _this.fetchListData();
-       _this.initDatas();
-      },
-      // ✅ 월 이동 시마다 해당 월 데이터만 조회
-      datesSet: (info) => {
-       _this.loadCalendarEvents(info.startStr, info.endStr);
-      },
-      events: []
-     });
-
-     // 공휴일 로드 (공휴일은 1년치 유지)
+     // 공휴일 (1년치 앞뒤)
      _this.fetchHolidays().then(holidays => {
-      holidays.forEach(holiday => {
-       _this.calendar.addEvent({
-        title: holiday.name,
-        start: holiday.date,
-        backgroundColor: '#EC193A',
-        borderColor: '#EC193A',
-        textColor: 'white'
-       });
-      });
-      setTimeout(() => _this.calendar.render(), 300);
+      holidays.forEach(h => { const k = _this.calKey(h.date); if (k) _this.calHol[k] = h.name; });
+      _this.renderCal();
      }).catch(err => console.error('공휴일 데이터를 가져오는 데 실패했습니다:', err));
-
-     _this.calendar.render();
     }
 
-    // ✅ 월별 결재현황 로드
-    loadCalendarEvents(startStr, endStr) {
+    calKey(v) {
+     const s = String(v == null ? '' : v).replace(/[^0-9]/g, '');
+     return s.length >= 8 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : null;
+    }
+
+    calFmt(d) {
+     const p = x => String(x).padStart(2, '0');
+     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    }
+
+    // 달력 그리기 (주아이 dash_project 달력과 같은 구조)
+    renderCal() {
      let _this = this;
-
-     // 기존 결재현황 이벤트만 제거 (공휴일은 유지)
-     _this.calendar.getEvents().forEach(event => {
-      if (event.extendedProps.type === 'approval') {
-       event.remove();
-      }
+     const el = document.getElementById('calendar');
+     const y = _this.calYM.getFullYear(), m = _this.calYM.getMonth();
+     const first = new Date(y, m, 1), last = new Date(y, m + 1, 0).getDate();
+     const weeks = Math.ceil((first.getDay() + last) / 7);
+     const today = _this.calFmt(new Date());
+     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+     const order = ['결재대기', '결재', '반려', '보류'];
+     let cells = '';
+     for (let i = 0; i < weeks * 7; i++) {
+      const d = new Date(y, m, 1 - first.getDay() + i), k = _this.calFmt(d);
+      const hol = _this.calHol[k];
+      const ev = _this.calEv[k] || {};
+      const names = Object.keys(ev).sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+      const chips = names.map(nm => {
+       const c = _this.getEventColor(nm);
+       return `<div class="ce" style="background:${c.bg};color:${c.text}" title="${esc(nm)} ${ev[nm]}건">${esc(nm)}${ev[nm] > 1 ? ' (' + ev[nm] + ')' : ''}</div>`;
+      }).join('');
+      const cls = ['cd', d.getMonth() !== m ? 'cd-oth' : '', k === today ? 'cd-today' : '', d.getDay() === 0 ? 'cd-sun' : '',
+                   d.getDay() === 6 ? 'cd-sat' : '', hol ? 'cd-hol' : '', k === _this.calSel ? 'cd-sel' : ''].join(' ');
+      cells += `<div class="${cls}" data-d="${k}"><div class="cdn">${d.getDate()}${hol ? '<small>' + esc(hol) + '</small>' : ''}</div>${chips}</div>`;
+     }
+     const lg = order.map(nm => `<span><i style="background:${_this.getEventColor(nm).bg}"></i>${nm}</span>`).join('');
+     el.innerHTML = `<div class="cal">
+       <div class="cal-h"><div class="nav"><button type="button" id="calPrev">◀</button><span class="per">${y}년 ${m + 1}월</span><button type="button" id="calNext">▶</button><button type="button" id="calToday">오늘</button></div>
+         <div class="cal-lg">${lg}</div></div>
+       <div class="cal-w" style="grid-template-rows:auto repeat(${weeks},minmax(0,1fr))">${'일월화수목금토'.split('').map(w => `<div class="wd">${w}</div>`).join('')}${cells}</div></div>`;
+     const go = (dt) => { _this.calYM = dt; _this.renderCal(); _this.loadCalendarEvents(); };
+     document.getElementById('calPrev').onclick = () => go(new Date(y, m - 1, 1));
+     document.getElementById('calNext').onclick = () => go(new Date(y, m + 1, 1));
+     document.getElementById('calToday').onclick = () => { const t = new Date(); go(new Date(t.getFullYear(), t.getMonth(), 1)); };
+     el.querySelectorAll('.cd[data-d]').forEach(c => c.onclick = () => {
+      _this.calSel = c.dataset.d;
+      $('#startDate2').val(c.dataset.d);
+      $('#endDate2').val(c.dataset.d);
+      _this.fetchListData();
+      _this.initDatas();
+      _this.renderCal();
      });
+    }
 
-     let data = {
-      'search_startDate': startStr,
-      'search_endDate': endStr
-     };
+    // ✅ 월별 결재현황 로드 (보이는 6주 범위)
+    loadCalendarEvents() {
+     let _this = this;
+     const y = _this.calYM.getFullYear(), m = _this.calYM.getMonth();
+     const first = new Date(y, m, 1);
+     const s = new Date(y, m, 1 - first.getDay());
+     const e = new Date(s); e.setDate(e.getDate() + 42);
+     const key = _this.calFmt(_this.calYM);
+     _this.calLoading = key;
 
-     let fnsuccess = function (res) {
-      const groupedEvents = {};
-
-      (res.data || []).forEach(({repodate: date, appgubun: name}) => {
-       if (!groupedEvents[date]) groupedEvents[date] = {};
-       groupedEvents[date][name] = (groupedEvents[date][name] || 0) + 1;
+     let data = {'search_startDate': _this.calFmt(s), 'search_endDate': _this.calFmt(e)};
+     AjaxUtil.getAsyncData('/api/approval_status/readCalenderGrid2', data, function (res) {
+      if (_this.calLoading !== key) return;   // 그 사이 다른 달로 넘겼으면 버린다
+      const g = {};
+      (res.data || []).forEach(({repodate, appgubun}) => {
+       const k = _this.calKey(repodate);
+       if (!k) return;
+       g[k] = g[k] || {};
+       g[k][appgubun] = (g[k][appgubun] || 0) + 1;
       });
-
-      Object.keys(groupedEvents).forEach(date => {
-       Object.keys(groupedEvents[date]).forEach(name => {
-        const count = groupedEvents[date][name];
-        const eventColor = _this.getEventColor(name);
-        _this.calendar.addEvent({
-         title: count > 1 ? `${name} (${count})` : name,
-         start: date,
-         backgroundColor: eventColor.bg,
-         borderColor: eventColor.border,
-         textColor: eventColor.text,
-         extendedProps: {type: 'approval'} // ✅ 공휴일과 구분용
-        });
-       });
-      });
-     };
-
-     AjaxUtil.getAsyncData('/api/approval_status/readCalenderGrid2', data, fnsuccess);
+      _this.calEv = g;
+      _this.renderCal();
+     });
     }
 
     async fetchHolidays() {

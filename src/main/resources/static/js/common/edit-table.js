@@ -700,7 +700,7 @@
     + (c.type === 'number' ? ' inputmode="decimal"' : '')
     + (c.maxLength ? ' maxlength="' + c.maxLength + '"' : '')
     + (c.placeholder ? ' placeholder="' + esc(c.placeholder) + '"' : '')
-    + ' value="' + esc(val) + '"/></td>';
+    + ' value="' + esc(c.comma && c.type === 'number' && val != null && val !== '' && !isNaN(Number(val)) ? Number(val).toLocaleString('ko-KR') : val) + '"/></td>';
   }
 
   /** 한 칸만 다시 그리기 : 입력 중인 칸은 그대로 두고 계산된 칸(예: 차이)만 바꿀 때 */
@@ -943,7 +943,15 @@
     const row = this._rowOf(e.target);
     if (row && row !== this.cur) this.select(row, false);
    });
+   // 칸 속성 comma:true (숫자 칸) : 보일 때는 천 단위 쉼표, 고칠 때(포커스)는 숫자만
+   const commaCol = t => { const k = t.dataset && t.dataset.k; const c = k && this.columns.find(x => x.key === k); return c && c.comma && c.type === 'number' && t.classList.contains('et-in') ? c : null; };
+   this.el.addEventListener('focusout', e => {
+    if (!commaCol(e.target)) return;
+    const v = e.target.value.replace(/[^0-9.\-]/g, '');
+    if (v !== '' && !isNaN(Number(v))) e.target.value = Number(v).toLocaleString('ko-KR');
+   });
    this.el.addEventListener('focusin', e => {
+    if (commaCol(e.target)) e.target.value = e.target.value.replace(/,/g, '');
     const row = this._rowOf(e.target);
     if (row && row !== this.cur) this.select(row, false);
     // 고칠 수 있는 칸에 들어갈 때 opts.onBeginEdit(row, key) (예: 빈 칸이면 남은 수량을 미리 채움)

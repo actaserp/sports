@@ -466,6 +466,19 @@
                     전표 출력
                   </a>
                 </li>
+                <li class="app-only" style="display:none;">
+                  <a class="btn btn-edit" id="btnAppSubmit" title="전자결재 상신">전자결재</a>
+                </li>
+                <li class="app-only" style="display:none;">
+                  <a class="btn btn-delete" id="btnAppCancel" title="상신 취소">결재취소</a>
+                </li>
+                <li class="app-only" style="display:none;">
+                  <a class="btn btn-excell" id="btnAttach" title="첨부파일 (PDF)">첨부파일</a>
+                  <input type="file" id="attachFile" accept=".pdf,application/pdf" style="display:none;"/>
+                </li>
+                <li class="app-only" style="display:none; align-self:center;">
+                  <span id="appStatus" style="font-size:12px; color:#555;"></span>
+                </li>
               </ul>
               <div class="grid-guide-box" style="margin-bottom:0;">
                 ※ 단축키  조회: F4 / 신규: Insert / 저장: F6 / 삭제: F7
@@ -2166,6 +2179,8 @@
        const h = Array.isArray(res.data) ? res.data[0] : res.data;
        if (!h) return;
        $('#inputdate').val(h.inputdate || '');
+       _this.pendingAttach = null;
+       _this.loadApproval();
        if (h.regdate) $('#readate').val(_this.toDateInput(h.regdate));
       }
      );
@@ -2346,6 +2361,10 @@
 
     resetForm() {
      document.getElementById('CategoryForm').reset();
+     this.pendingAttach = null;
+     if (this.app) { this.app.appgubun = ''; this.app.attachName = ''; }
+     $('#appStatus').text('');
+     this.renderAttachBtn && this.renderAttachBtn();
      this.errLine = null;
      $('.inp-err').removeClass('inp-err');
      this.resetLines();
@@ -2676,6 +2695,7 @@
          _this.fetchSlipLines(sd, sn);
         }
         _this.searchMainData();   // 목록만 새로 고친다 (탭은 그대로)
+        _this.uploadPendingAttach();   // PB ue_save → wf_filesave
        });
       } else {
        // 실패 : 화면 입력은 건드리지 않는다. 어느 항목 때문인지 찾아서 알려 주고 그 칸으로 간다.
@@ -2688,6 +2708,126 @@
      });
 
     } // saveSlip
+
+    // ════════ 전자결재 · 첨부 (PB wf_appinsert / wf_appcancel / wf_attachfile) ════════
+    loadApproval() {
+     let _this = this;
+     const sd = ($('#spdate').val() || '').replace(/-/g, ''), sn = $('#spnum').val() || '';
+     AjaxUtil.getAsyncData(_this.url + '/approval/info', {spdate: sd, spnum: sn}, function (res) {
+      const d = (res && res.data) || {};
+      _this.app = d;
+      $('.app-only').toggle(d.approflag === '1');
+      const map = {'001': '상신', '101': '결재완료', '111': '결재중', '121': '참조', '131': '반려', '301': '전결'};
+      const g = d.appgubun || '';
+      $('#appStatus').text(sn ? ('결재상태 : ' + (map[g] || '미상신') + (d.appdate ? ' (' + d.appdate + ')' : '')) : '');
+      _this.renderAttachBtn();
+     });
+    }
+
+    renderAttachBtn() {
+     const name = this.pendingAttach ? this.pendingAttach.name : (this.app && this.app.attachName) || '';
+     $('#btnAttach').text(name ? '첨부: ' + name : '첨부파일').attr('title', name || '첨부파일 (PDF)');
+    }
+
+    // [첨부파일] : 첨부가 있으면 삭제 확인, 없으면 PDF 선택 (저장할 때 같이 저장)
+    clickAttach() {
+     let _this = this;
+     const sd = ($('#spdate').val() || '').replace(/-/g, ''), sn = $('#spnum').val() || '';
+     if (_this.pendingAttach) {
+      Alert.confirm('', '선택한 첨부파일을 취소하시겠습니까?', function () { _this.pendingAttach = null; _this.renderAttachBtn(); });
+      return;
+     }
+     if (_this.app && _this.app.attachName) {
+      Alert.confirm('', '첨부파일을 삭제하시겠습니까?', function () {
+       AjaxUtil.postJsonData(_this.url + '/attach/delete', {spdate: sd, spnum: sn}, function (r) {
+        if (r && r.success) { _this.app.attachName = ''; _this.renderAttachBtn(); }
+        else Alert.alert('', (r && r.message) || '첨부 삭제 실패');
+       });
+      });
+      return;
+     }
+     $('#attachFile').val('').trigger('click');
+    }
+
+    pickAttach(file) {
+     if (!file) return;
+     if (!/\.pdf$/i.test(file.name)) { Alert.alert('', 'PDF 파일만 첨부할 수 있습니다.'); return; }
+     this.pendingAttach = file;
+     this.renderAttachBtn();
+     Alert.alert('', '[저장]을 누르면 첨부파일이 함께 저장됩니다.');
+    }
+
+    uploadPendingAttach(done) {
+     let _this = this;
+     const file = _this.pendingAttach;
+     if (!file || !(_this.app && _this.app.approflag === '1')) { if (done) done(); return; }
+     const fd = new FormData();
+     fd.append('spdate', ($('#spdate').val() || '').replace(/-/g, ''));
+     fd.append('spnum', $('#spnum').val() || '');
+     fd.append('file', file);
+     $.ajax({
+      url: withCtx(_this.url + '/attach/save'), type: 'POST', data: fd, processData: false, contentType: false,
+      dataType: 'json', headers: {'X-CSRF-TOKEN': $('[name=_csrf]').val()},
+      success: function (r) {
+       if (r && r.success) { _this.pendingAttach = null; if (r.message) Alert.alert('', r.message); }
+       else Alert.alert('', '첨부파일 저장 실패 : ' + ((r && r.message) || ''));
+       _this.loadApproval(); if (done) done();
+      },
+      error: function () { Alert.alert('', '첨부파일 저장 중 오류가 발생했습니다.'); if (done) done(); }
+     });
+    }
+
+    // [전자결재] 상신 : 인쇄 양식을 골라 PDF 를 만들고 결재라인대로 올린다
+    submitApproval() {
+     let _this = this;
+     const sd = ($('#spdate').val() || '').replace(/-/g, ''), sn = $('#spnum').val() || '';
+     if (!sn) { Alert.alert('', '저장된 전표를 먼저 선택하세요.'); return; }
+     const g = (_this.app && _this.app.appgubun) || '';
+     if (g && g !== '131') { Alert.alert('', '이미 상신된 전표입니다.'); return; }
+     if (_this.pendingAttach) { Alert.alert('', '선택한 첨부파일이 아직 저장되지 않았습니다. 먼저 [저장]하세요.'); return; }
+
+     const def = sessionStorage.getItem('slip_print_type') || (_this.app && _this.app.printType) || '1';
+     const forms = '1:전표(산출내역)|2:결의양식1|3:결의양식2(하단)|4:결의양식2(상단)|5:결의양식3(세입세출)|6:결의양식3(대체)|7:전표(산출내역)-하단결재|9:결의양식3(전체)|8:지출결의서(한자)'.split('|').map(s => { const i = s.indexOf(':'); return [s.slice(0, i), s.slice(i + 1)]; });
+     const ov = $('<div style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;"></div>');
+     const box = $('<div style="background:#fff;border-radius:10px;padding:20px 22px;min-width:320px;box-shadow:0 20px 40px rgba(0,0,0,.2);"></div>');
+     box.append('<div style="font-size:16px;font-weight:700;margin-bottom:12px;">전자결재 상신</div>');
+     const sel = $('<select style="width:100%;padding:4px 8px;margin-bottom:14px;"></select>');
+     forms.forEach(f => sel.append($('<option>').val(f[0]).text(f[1])));
+     sel.val(def);
+     box.append('<div style="font-size:12px;color:#555;margin-bottom:4px;">결재에 올릴 전표 양식</div>').append(sel);
+     const btns = $('<div style="display:flex;gap:6px;justify-content:flex-end;"></div>');
+     const ok = $('<button type="button" class="btn-popup solid"><span>상신</span></button>');
+     const no = $('<button type="button" class="btn-popup"><span>닫기</span></button>');
+     btns.append(ok, no); box.append(btns); ov.append(box); $('body').append(ov);
+     no.on('click', () => ov.remove());
+     ok.on('click', function () {
+      const printType = sel.val();
+      ov.remove();
+      AjaxUtil.postJsonData(_this.url + '/approval/submit',
+       {spdate: sd, spnum: sn, printType: printType, approvers: sessionStorage.getItem('slip_print_approvers') || ''},
+       function (r) {
+        if (r && r.success) Alert.alert('', '상신되었습니다.' + (r.message ? '\n' + r.message : ''));
+        else Alert.alert('', (r && r.message) || '상신 실패');
+        _this.loadApproval(); _this.searchMainData();
+       });
+     });
+    }
+
+    cancelApproval() {
+     let _this = this;
+     const sd = ($('#spdate').val() || '').replace(/-/g, ''), sn = $('#spnum').val() || '';
+     const a = _this.app || {};
+     if (!sn) return;
+     if (a.appgubun !== '001') { Alert.alert('', '상신 상태인 전표만 취소할 수 있습니다.'); return; }
+     if (a.appperid !== a.perid) { Alert.alert('', '상신한 사람만 취소할 수 있습니다.'); return; }
+     Alert.confirm('', '전자결재 상신을 취소하시겠습니까?', function () {
+      AjaxUtil.postJsonData(_this.url + '/approval/cancel', {spdate: sd, spnum: sn}, function (r) {
+       if (r && r.success) Alert.alert('', '상신이 취소되었습니다.');
+       else Alert.alert('', (r && r.message) || '취소 실패');
+       _this.loadApproval(); _this.searchMainData();
+      });
+     });
+    }
 
     DeleteSlip() {
      let _this = this;
@@ -3052,6 +3192,12 @@
       page.searchBusim();
      }
     });
+
+    $('#btnAppSubmit').on('click', () => page.submitApproval());
+    $('#btnAppCancel').on('click', () => page.cancelApproval());
+    $('#btnAttach').on('click', () => page.clickAttach());
+    $('#attachFile').on('change', function () { page.pickAttach(this.files && this.files[0]); });
+    page.loadApproval();
 
     $('#btnSave').on('click', function () {
      page.saveSlip();
