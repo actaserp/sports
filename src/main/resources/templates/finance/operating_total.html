@@ -1,10 +1,286 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Title</title>
-</head>
-<body>
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 통합운영성과표 (원본 w_book25) — 원본 버그 · 추정 DW 는 OperatingTotalService 주석 참고. 인쇄는 사업구분별 형식 Ⅱ 와 같은 양식 -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .fs-main { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .fs-main .container-fluid { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+    .fs-main #grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .fs-main .search-wrap { flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px 14px; }
+    .fs-main .search-wrap dl { flex: 0 0 auto; margin: 0; }
+    .fs-btns { display: flex; gap: 6px; }
+    .fs-btns .btn { white-space: nowrap; }
+    #grid td.fs-nm { white-space: pre; }
+    #grid tr.fs-b td { font-weight: 700; }
+    #grid tr.fs-inc td { color: #1F4E8C; font-weight: 700; }
 
-</body>
+    /* 출력 미리보기 팝업 */
+    .report-popup { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; }
+    .report-popup .report-toolbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; flex: 0 0 auto; }
+    .report-popup .report-toolbar .btn { margin-left: 6px; }
+    .report-popup .report-toolbar .nav-group .btn:first-child { margin-left: 0; }
+    .report-popup .report-toolbar .page-info { margin-left: 14px; font-size: 13px; font-weight: 600; }
+    .report-popup .report-toolbar .orient-sel { margin-left: 10px; height: 30px; font-size: 13px; }
+    .report-popup .report-toolbar .btn[disabled] { opacity: .45; cursor: default; }
+    .report-popup .report-viewport { flex: 1 1 auto; overflow: auto; background: #e9ebef; border: 1px solid #d5d9e0; padding: 8px; }
+    .report-popup .report-scale { margin: 0 auto; }
+    .report-popup #reportFrame { border: 0; background: #fff; display: block; transform-origin: top left; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section fs-main">
+      <div class="section-top">
+        <div class="search-wrap">
+          <dl><dt><label for="cNto">당기일자</label></dt>
+            <dd><input type="date" id="cNto"></dd></dl>
+          <dl><dt><label for="cBto">전기일자</label></dt>
+            <dd><input type="date" id="cBto"></dd></dl>
+          <dl><dt><span class="eq"></span></dt>
+            <dd class="fs-btns">
+              <a class="btn btn-delete" id="btnSearch" title="조회 (F4)">
+                <img th:src="@{/images/icon/btn-srch.svg}" alt="검색 아이콘"> 검색</a>
+              <a class="btn btn-delete" id="btnPrint">인쇄</a>
+              <a class="btn btn-delete" id="btnExcel">엑셀</a>
+            </dd></dl>
+        </div>
+      </div>
+      <div class="container-fluid">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span></div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+   const amt = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');   // 0 은 빈칸
+   // 화면 표는 0 도 보여준다 (인쇄는 amt : 0 → 빈칸)
+   const amt0 = v => (v == null || v === '') ? '' : Number(v).toLocaleString('ko-KR');
+   const ymdKo = d => { d = digits(d); return d.length === 8 ? `${d.slice(0, 4)}년 ${d.slice(4, 6)}월 ${d.slice(6)}일 현재` : ''; };
+   const isoDate = d => { const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+   // 굵게 : 대분류(레벨 0) · 총계 줄
+   // 굵게 : 대분류(acclv 0) · 재원 소제목(500A ~ 500J)
+   const isBold = r => (r.acclv != null && Number(r.acclv) === 0) || /^500([A-J]|A\d+)$/.test(r.acccd || '');
+   // 원본 d_book29 화면 : 대분류 줄 앞에 Ⅰ. Ⅱ. … 를 순서대로 붙인다 (사업비용 줄이 없으면 번호가 당겨짐)
+   const ROMAN = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ'];
+   const roman = rows => { let k = 0; rows.forEach(r => { if (r.acclv != null && Number(r.acclv) === 0) r.formnm = (ROMAN[k++] || '') + '. ' + (r.formnm || ''); }); return rows; };
+
+   // 원본 d_book29 : ndramt · ncramt 는 공익 · 기타 칸 이름 (차변 · 대변 아님)
+   // 원본 w_book25 dw_1 : 계정 줄은 ndramt, 소제목 · 대분류 합계는 ncramt. 전기 칸은 원본이 채우지 않는다 (wf_incom 주석)
+   const COLS = [
+    {key: 'formnm', header: '과목', width: '2*', cellClass: 'fs-nm'},
+    {key: 'ndramt', header: '당기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'ncramt', header: '당기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'bdramt', header: '전기금액', width: '1*', align: 'right', format: amt0},
+    {key: 'bcramt', header: '전기금액', width: '1*', align: 'right', format: amt0}
+   ];
+
+   class BalancePage {
+    constructor() {
+     this.url = '/api/finance/operating_total';
+     this.res = null;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_operating_total', countEl: '#gridCount', readOnly: true, emptyText: '자료가 없습니다.',
+      columns: COLS,
+      rowClass: r => (r.acclv != null && Number(r.acclv) === 0) ? 'fs-b' : ''   // 원본 w_book25 화면 : 대분류만 굵게 (재원 소제목은 보통)
+     });
+    }
+
+    init() {
+     // 원본 open : 당기 = 오늘, 전기 = 작년 12/31
+     const t = new Date();
+     $('#cNto').val(isoDate(t));
+     $('#cBto').val((t.getFullYear() - 1) + '-12-31');
+     // 원본 d_book20_cdt ItemChanged : 당기일자를 바꾸면 전기일자 = 그 전년도 12/31
+     $('#cNto').on('change', e => { const y = Number(String(e.target.value).slice(0, 4)); if (y) $('#cBto').val((y - 1) + '-12-31'); });
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnExcel').on('click', () => this.excel());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    search() {
+     const n = $('#cNto').val(), b = $('#cBto').val();
+     if (!n) { Alert.alert('확인', '당기일자를 입력하세요.'); return; }
+     if (!b) { Alert.alert('확인', '전기일자를 입력하세요.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/read', {ntodate: n, btodate: b}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.res = (res && res.data) || {};
+      this.grid.setData(roman(this.res.rows || []));
+     });
+    }
+
+    excel() {
+     if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
+     this.grid.exportXlsx('통합운영성과표_' + digits($('#cNto').val()));
+    }
+
+    // ── 인쇄 : 미리보기 팝업 (원본 인쇄형태 1 : d_book29_print 가로 / d_book29_print_p 세로). TODO 인쇄형태 2~4 ──
+    print() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     this.rpt = {rows, rows2: rows, land: false, type: '2', no: 1};
+     this.rptBuild();
+     if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
+     const $c = $(`<div class="content_wrap popup report-popup">
+       <div class="report-toolbar">
+        <span class="nav-group">
+         <button class="btn btn-delete" id="btnRptFirst" type="button">|◀ 처음</button>
+         <button class="btn btn-delete" id="btnRptPrev" type="button">◀ 이전</button>
+         <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
+         <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
+         <span class="page-info" id="rptPageInfo"></span>
+         <select class="orient-sel" id="rptType" title="인쇄형태" style="display:none"><option value="1">형식 Ⅰ</option><option value="2">형식 Ⅱ</option><option value="3">당기</option><option value="4">형식 Ⅲ</option></select>
+         <select class="orient-sel" id="rptOrient" title="인쇄방향"><option value="1">가로</option><option value="0" selected>세로</option></select>
+        </span>
+        <span class="act-group">
+         <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
+         <button class="btn btn-delete" id="btnReportClose" type="button">닫기</button>
+        </span>
+       </div>
+       <div class="report-viewport"><div class="report-scale"><iframe id="reportFrame" scrolling="no"></iframe></div></div>
+      </div>`);
+     this.rptPopup = new PopupDraggable('운영성과표');
+     this.rptPopup.open({width: 1100, height: 760, $content: $c});
+     // 원본 d_book20_cdt 의 인쇄형태(prttype : 1 형식Ⅰ d_book29_print · 2 형식Ⅱ d_book29_2_print · 3 당기 d_book29_3_print · 4 형식Ⅲ d_book29_print_s) · 인쇄방향(porient) 을 인쇄 팝업에서 고른다
+     $('#rptType').on('change', e => { this.rpt.type = e.target.value; this.rptType2(() => { this.rptBuild(); this.rptShow(1); }); });
+     $('#rptOrient').on('change', e => { this.rpt.land = e.target.value === '1'; this.rptBuild(); this.rptShow(1); });
+     $('#btnRptFirst').on('click', () => this.rptShow(1));
+     $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
+     $('#btnRptNext').on('click', () => this.rptShow(this.rpt.no + 1));
+     $('#btnRptLast').on('click', () => this.rptShow(this.rpt.pages.length));
+     $('#btnReportPrint').on('click', () => this.rptPrint());
+     $('#btnReportClose').on('click', () => { if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; } });
+     this.rptShow(1);
+    }
+
+    // 장 나누기 : 줄 높이 6mm 고정, 첫 장은 제목 몫만큼 줄인다
+    rptBuild() {
+     // 형식 Ⅲ(d_book29_print_s · _p_s) : 같은 칸 · 작은 글씨 · 기간 줄 왼쪽 정렬 → 한 장에 더 많은 줄
+     const sm = this.rpt.type === '4';
+     const src = this.rpt.type === '2' ? (this.rpt.rows2 || []) : this.rpt.rows;
+     const first = sm ? (this.rpt.land ? 30 : 50) : (this.rpt.land ? 20 : 34), per = sm ? (this.rpt.land ? 36 : 56) : (this.rpt.land ? 26 : 40), rows = src, pages = [];
+     let i = 0;
+     pages.push(rows.slice(0, first)); i = first;
+     for (; i < rows.length; i += per) pages.push(rows.slice(i, i + per));
+     this.rpt.pages = pages;
+    }
+
+    // 형식 Ⅱ (d_book29_2_print) : 실행 중인 PB 에서는 통합운영성과표(w_book25) 계산 결과를 찍는다
+    //  (a05.pbl 소스의 d_book29_2_print 는 재무상태표 SQL · 스크립트라 실제 화면과 다름 → 실제 화면 기준)
+    rptType2(done) {
+     if (this.rpt.type !== '2' || this.rpt.rows2) { done(); return; }
+     AjaxUtil.getAsyncData('/api/finance/operating_total/read', {ntodate: $('#cNto').val(), btodate: $('#cBto').val()}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); this.rpt.rows2 = []; done(); return; }
+      this.rpt.rows2 = roman((res && res.data && res.data.rows) || []);
+      done();
+     });
+    }
+
+    pageBody2(lines, head) {
+     const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt0(r.ndramt)}</td><td class="r">${amt0(r.ncramt)}</td><td class="r">${amt0(r.bdramt)}</td><td class="r">${amt0(r.bcramt)}</td></tr>`).join('');
+     return `<div class="pg">${head}
+       <table><colgroup><col style="width:32%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:17%"></colgroup>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="2">당 기</th><th colspan="2">전 기</th></tr>
+        <tr><th>금 액</th><th>금 액</th><th>금 액</th><th>금 액</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    }
+
+    pageHtml(lines, no) {
+     const d = this.res || {};
+     const nt = `${d.nterm ? '제 ' + esc(d.nterm) + ' 기 ' : '당기 '}${esc(ymdKo(d.ntodate))}`, bt = `${d.bterm ? '제 ' + esc(d.bterm) + ' 기 ' : '전기 '}${esc(ymdKo(d.btodate))}`;
+     // 형식 Ⅲ 가로(d_book29_print_s) : 한 줄에 당기 기간(왼쪽) · 제목(가운데) · 전기 기간(오른쪽)
+     if (no === 1 && this.rpt.type === '4' && this.rpt.land) {
+      const h3 = `<div class="h3row"><span>${nt}</span><h1>운영성과표</h1><span class="rt">${bt}</span></div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>`;
+      return this.pageBody(lines, h3);
+     }
+     if (this.rpt.type === '2') {
+      const h = no === 1 ? `<h1>운 영 성 과 표</h1><div class="term">${nt}</div><div class="term">${bt}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+      return this.pageBody2(lines, h);
+     }
+     // 당기(d_book29_3_print) : 기간 줄은 당기 하나. 원본 버그 : 오른쪽 묶음 제목도 「당기」(실제 칸은 전기 totbamt · bdramt · bcramt)
+     if (this.rpt.type === '3') {
+      const h = no === 1 ? `<h1>운 영 성 과 표</h1><div class="term">${nt}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+      return this.pageBody(lines, h, ['당 기', '당 기'], '공익사업목적');
+     }
+     const head = no === 1 ? `<h1>운 영 성 과 표</h1>
+       <div class="term">${d.nterm ? '제 ' + esc(d.nterm) + ' 기 ' : '당기 '}${esc(ymdKo(d.ntodate))}</div><div class="term">${d.bterm ? '제 ' + esc(d.bterm) + ' 기 ' : '전기 '}${esc(ymdKo(d.btodate))}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+     return this.pageBody(lines, head);
+    }
+
+    pageBody(lines, head, bands = ['당 기', '전 기'], pub = '공익목적사업') {
+     const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt(r.totnamt)}</td><td class="r">${amt(r.ndramt)}</td><td class="r">${amt(r.ncramt)}</td>
+       <td class="r">${amt(r.totbamt)}</td><td class="r">${amt(r.bdramt)}</td><td class="r">${amt(r.bcramt)}</td></tr>`).join('');
+     return `<div class="pg">${head}
+       <table><colgroup><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="3">${bands[0]}</th><th colspan="3">${bands[1]}</th></tr>
+        <tr><th>통합</th><th>${pub}</th><th>기타사업</th><th>통합</th><th>${pub}</th><th>기타사업</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    }
+
+    docHtml(body, frame) {
+     const land = this.rpt.land;
+     const sm = this.rpt.type === '4';
+     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>운영성과표</title><style>
+      @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: ${frame ? '10mm' : '0'}; font-family: '맑은 고딕','Malgun Gothic',sans-serif; font-size: 9.5pt; color: #000; background: #fff; }
+      .pg { page-break-after: always; } .pg:last-child { page-break-after: auto; }
+      h1 { text-align: center; font-size: 20pt; letter-spacing: 4px; margin: 0 0 3mm; }
+      .term { text-align: center; font-size: 9.5pt; line-height: 1.5; }
+      .info { display: flex; justify-content: space-between; margin: 3mm 0 2mm; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { border: 1px solid #000; padding: 0 1.5mm; height: 6mm; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+      tbody td { height: 6mm; max-height: 6mm; }
+      tr { page-break-inside: avoid; }
+      th { text-align: center; font-weight: 700; }
+      td.nm { white-space: pre; }
+      .r { text-align: right; } tr.b td { font-weight: 700; } tr.inc td { font-weight: 700; }
+      ${sm ? `body { font-size: 8pt; } h1 { font-size: 16pt; margin-bottom: 1mm; } .term { text-align: left; font-size: 8pt; line-height: 1.3; } .info { margin: 1mm 0; } .h3row { display: flex; align-items: center; justify-content: space-between; } .h3row h1 { margin: 0; } .h3row span { flex: 1 1 0; } .h3row .rt { text-align: right; } th, td { height: 4.5mm; padding: 0 1mm; } tbody td { height: 4.5mm; max-height: 4.5mm; }` : ''}
+     </style></head><body>${body}</body></html>`;
+    }
+
+    rptShow(no) {
+     const r = this.rpt, n = r.pages.length;
+     no = Math.max(1, Math.min(no, n)); r.no = no;
+     const fdoc = $('#reportFrame')[0].contentWindow.document;
+     fdoc.open(); fdoc.write(this.docHtml(this.pageHtml(r.pages[no - 1], no), true)); fdoc.close();
+     $('#rptPageInfo').text('페이지 : ' + no + ' (' + n + ')');
+     $('#btnRptFirst, #btnRptPrev').prop('disabled', no === 1);
+     $('#btnRptNext, #btnRptLast').prop('disabled', no === n);
+     const mm = 96 / 25.4, w = (r.land ? 297 : 210) * mm, h = (r.land ? 210 : 297) * mm;
+     const s = Math.min(($('.report-viewport').innerWidth() - 24) / w, 1);
+     $('#reportFrame').css({width: w + 'px', height: h + 'px', transform: 'scale(' + s + ')'});
+     $('.report-scale').css({width: (w * s) + 'px', height: (h * s) + 'px'});
+     $('.report-viewport').scrollTop(0);
+    }
+
+    rptPrint() {
+     const r = this.rpt;
+     const w = window.open('', '_blank', 'width=1024,height=768');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(this.docHtml(r.pages.map((p, i) => this.pageHtml(p, i + 1)).join(''), false)); w.document.close();
+     w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+   }
+
+   const page = new BalancePage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
 </html>

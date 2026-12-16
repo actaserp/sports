@@ -42,7 +42,6 @@
               <a class="btn btn-delete" id="btnSave">저장</a>
               <a class="btn btn-delete" id="btnSlip" title="저장한 뒤 결산 대체 전표를 만듭니다">전표처리</a>
               <a class="btn btn-delete" id="btnPrint">인쇄</a>
-              <a class="btn btn-delete" id="btnExcel">엑셀</a>
               <span class="re-state" id="tState"></span>
             </dd></dl>
         </div>
@@ -101,10 +100,6 @@
      $('#btnSave').on('click', () => this.save());
      $('#btnSlip').on('click', () => this.slip());
      $('#btnPrint').on('click', () => this.print());
-     $('#btnExcel').on('click', () => {
-      if (!this.grid.getView().length) { Alert.alert('', '내보낼 자료가 없습니다.'); return; }
-      this.grid.exportXlsx('이익잉여금처분계산서_제' + $('#cTerm').val() + '기');
-     });
      $('#cTerm').on('change', () => this.search(false));
      $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(false); } });
      // 원본 open : 기수 목록 (dddw_tb_ac020_n01), 기본은 올해 1/1 로 시작하는 기수

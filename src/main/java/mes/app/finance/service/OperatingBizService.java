@@ -617,6 +617,6 @@ public class OperatingBizService {
 		 GROUP BY Z.acccd, Z.acclv, Z.drcr, Z.spyn, Z.cacccd, Z.formnm, Z.uacccd
 		 ORDER BY 1
 		""";
-	private static final String SQL_D22_SON = D22_BODY.replace("{BP}", "LIKE :busipur + '%'");
+	static final String SQL_D22_SON = D22_BODY.replace("{BP}", "LIKE :busipur + '%'");
 	private static final String SQL_D22_SON2 = D22_BODY.replace("{BP}", "<> :busipur");
 }

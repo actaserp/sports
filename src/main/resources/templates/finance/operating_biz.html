@@ -67,7 +67,7 @@
    const isoDate = d => { const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
    // 굵게 : 대분류(레벨 0) · 총계 줄
    // 굵게 : 대분류(acclv 0) · 재원 소제목(500A ~ 500J)
-   const isBold = r => (r.acclv != null && Number(r.acclv) === 0) || /^500[A-J]$/.test(r.acccd || '');
+   const isBold = r => (r.acclv != null && Number(r.acclv) === 0) || /^500([A-J]|A\d+)$/.test(r.acccd || '');
    // 원본 d_book29 화면 : 대분류 줄 앞에 Ⅰ. Ⅱ. … 를 순서대로 붙인다 (사업비용 줄이 없으면 번호가 당겨짐)
    const ROMAN = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ'];
    const roman = rows => { let k = 0; rows.forEach(r => { if (r.acclv != null && Number(r.acclv) === 0) r.formnm = (ROMAN[k++] || '') + '. ' + (r.formnm || ''); }); return rows; };
@@ -128,7 +128,7 @@
     print() {
      const rows = this.grid.getView();
      if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
-     this.rpt = {rows, land: true, no: 1};
+     this.rpt = {rows, land: true, type: '1', no: 1};
      this.rptBuild();
      if (this.rptPopup) { this.rptPopup.close(); this.rptPopup = null; }
      const $c = $(`<div class="content_wrap popup report-popup">
@@ -139,7 +139,8 @@
          <button class="btn btn-delete" id="btnRptNext" type="button">다음 ▶</button>
          <button class="btn btn-delete" id="btnRptLast" type="button">맨뒤 ▶|</button>
          <span class="page-info" id="rptPageInfo"></span>
-         <select class="orient-sel" id="rptOrient"><option value="1">가로</option><option value="0">세로</option></select>
+         <select class="orient-sel" id="rptType" title="인쇄형태"><option value="1">형식 Ⅰ</option><option value="2">형식 Ⅱ</option><option value="3">당기</option><option value="4">형식 Ⅲ</option></select>
+         <select class="orient-sel" id="rptOrient" title="인쇄방향"><option value="1">가로</option><option value="0">세로</option></select>
         </span>
         <span class="act-group">
          <button class="btn btn-delete" id="btnReportPrint" type="button">인쇄</button>
@@ -150,6 +151,8 @@
       </div>`);
      this.rptPopup = new PopupDraggable('운영성과표');
      this.rptPopup.open({width: 1100, height: 760, $content: $c});
+     // 원본 d_book20_cdt 의 인쇄형태(prttype : 1 형식Ⅰ d_book29_print · 2 형식Ⅱ d_book29_2_print · 3 당기 d_book29_3_print · 4 형식Ⅲ d_book29_print_s) · 인쇄방향(porient) 을 인쇄 팝업에서 고른다
+     $('#rptType').on('change', e => { this.rpt.type = e.target.value; this.rptType2(() => { this.rptBuild(); this.rptShow(1); }); });
      $('#rptOrient').on('change', e => { this.rpt.land = e.target.value === '1'; this.rptBuild(); this.rptShow(1); });
      $('#btnRptFirst').on('click', () => this.rptShow(1));
      $('#btnRptPrev').on('click', () => this.rptShow(this.rpt.no - 1));
@@ -162,30 +165,77 @@
 
     // 장 나누기 : 줄 높이 6mm 고정, 첫 장은 제목 몫만큼 줄인다
     rptBuild() {
-     const first = this.rpt.land ? 20 : 34, per = this.rpt.land ? 26 : 40, rows = this.rpt.rows, pages = [];
+     // 형식 Ⅲ(d_book29_print_s · _p_s) : 같은 칸 · 작은 글씨 · 기간 줄 왼쪽 정렬 → 한 장에 더 많은 줄
+     const sm = this.rpt.type === '4';
+     const src = this.rpt.type === '2' ? (this.rpt.rows2 || []) : this.rpt.rows;
+     const first = sm ? (this.rpt.land ? 30 : 50) : (this.rpt.land ? 20 : 34), per = sm ? (this.rpt.land ? 36 : 56) : (this.rpt.land ? 26 : 40), rows = src, pages = [];
      let i = 0;
      pages.push(rows.slice(0, first)); i = first;
      for (; i < rows.length; i += per) pages.push(rows.slice(i, i + per));
      this.rpt.pages = pages;
     }
 
+    // 형식 Ⅱ (d_book29_2_print) : 실행 중인 PB 에서는 통합운영성과표(w_book25) 계산 결과를 찍는다
+    //  (a05.pbl 소스의 d_book29_2_print 는 재무상태표 SQL · 스크립트라 실제 화면과 다름 → 실제 화면 기준)
+    rptType2(done) {
+     if (this.rpt.type !== '2' || this.rpt.rows2) { done(); return; }
+     AjaxUtil.getAsyncData('/api/finance/operating_total/read', {ntodate: $('#cNto').val(), btodate: $('#cBto').val()}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); this.rpt.rows2 = []; done(); return; }
+      this.rpt.rows2 = roman((res && res.data && res.data.rows) || []);
+      done();
+     });
+    }
+
+    pageBody2(lines, head) {
+     const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
+       <td class="r">${amt0(r.ndramt)}</td><td class="r">${amt0(r.ncramt)}</td><td class="r">${amt0(r.bdramt)}</td><td class="r">${amt0(r.bcramt)}</td></tr>`).join('');
+     return `<div class="pg">${head}
+       <table><colgroup><col style="width:32%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:17%"></colgroup>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="2">당 기</th><th colspan="2">전 기</th></tr>
+        <tr><th>금 액</th><th>금 액</th><th>금 액</th><th>금 액</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    }
+
     pageHtml(lines, no) {
      const d = this.res || {};
+     const nt = `${d.nterm ? '제 ' + esc(d.nterm) + ' 기 ' : '당기 '}${esc(ymdKo(d.ntodate))}`, bt = `${d.bterm ? '제 ' + esc(d.bterm) + ' 기 ' : '전기 '}${esc(ymdKo(d.btodate))}`;
+     // 형식 Ⅲ 가로(d_book29_print_s) : 한 줄에 당기 기간(왼쪽) · 제목(가운데) · 전기 기간(오른쪽)
+     if (no === 1 && this.rpt.type === '4' && this.rpt.land) {
+      const h3 = `<div class="h3row"><span>${nt}</span><h1>운영성과표</h1><span class="rt">${bt}</span></div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>`;
+      return this.pageBody(lines, h3);
+     }
+     if (this.rpt.type === '2') {
+      const h = no === 1 ? `<h1>운 영 성 과 표</h1><div class="term">${nt}</div><div class="term">${bt}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+      return this.pageBody2(lines, h);
+     }
+     // 당기(d_book29_3_print) : 기간 줄은 당기 하나. 원본 버그 : 오른쪽 묶음 제목도 「당기」(실제 칸은 전기 totbamt · bdramt · bcramt)
+     if (this.rpt.type === '3') {
+      const h = no === 1 ? `<h1>운 영 성 과 표</h1><div class="term">${nt}</div>
+       <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+      return this.pageBody(lines, h, ['당 기', '당 기'], '공익사업목적');
+     }
      const head = no === 1 ? `<h1>운 영 성 과 표</h1>
        <div class="term">${d.nterm ? '제 ' + esc(d.nterm) + ' 기 ' : '당기 '}${esc(ymdKo(d.ntodate))}</div><div class="term">${d.bterm ? '제 ' + esc(d.bterm) + ' 기 ' : '전기 '}${esc(ymdKo(d.btodate))}</div>
        <div class="info"><span>${esc(d.spjangnm || '')}</span><span>단위 : (원)</span></div>` : '';
+     return this.pageBody(lines, head);
+    }
+
+    pageBody(lines, head, bands = ['당 기', '전 기'], pub = '공익목적사업') {
      const body = lines.map(r => `<tr class="${isBold(r) ? 'b' : ''}"><td class="nm">${esc(r.formnm)}</td>
        <td class="r">${amt(r.totnamt)}</td><td class="r">${amt(r.ndramt)}</td><td class="r">${amt(r.ncramt)}</td>
        <td class="r">${amt(r.totbamt)}</td><td class="r">${amt(r.bdramt)}</td><td class="r">${amt(r.bcramt)}</td></tr>`).join('');
      return `<div class="pg">${head}
        <table><colgroup><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
-        <thead><tr><th rowspan="2">과 목</th><th colspan="3">당 기</th><th colspan="3">전 기</th></tr>
-        <tr><th>통합</th><th>공익목적사업</th><th>기타사업</th><th>통합</th><th>공익목적사업</th><th>기타사업</th></tr></thead>
+        <thead><tr><th rowspan="2">과 목</th><th colspan="3">${bands[0]}</th><th colspan="3">${bands[1]}</th></tr>
+        <tr><th>통합</th><th>${pub}</th><th>기타사업</th><th>통합</th><th>${pub}</th><th>기타사업</th></tr></thead>
         <tbody>${body}</tbody></table></div>`;
     }
 
     docHtml(body, frame) {
      const land = this.rpt.land;
+     const sm = this.rpt.type === '4';
      return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>운영성과표</title><style>
       @page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 10mm; }
       * { box-sizing: border-box; }
@@ -201,6 +251,7 @@
       th { text-align: center; font-weight: 700; }
       td.nm { white-space: pre; }
       .r { text-align: right; } tr.b td { font-weight: 700; } tr.inc td { font-weight: 700; }
+      ${sm ? `body { font-size: 8pt; } h1 { font-size: 16pt; margin-bottom: 1mm; } .term { text-align: left; font-size: 8pt; line-height: 1.3; } .info { margin: 1mm 0; } .h3row { display: flex; align-items: center; justify-content: space-between; } .h3row h1 { margin: 0; } .h3row span { flex: 1 1 0; } .h3row .rt { text-align: right; } th, td { height: 4.5mm; padding: 0 1mm; } tbody td { height: 4.5mm; max-height: 4.5mm; }` : ''}
      </style></head><body>${body}</body></html>`;
     }
 
