@@ -14,8 +14,8 @@
           --db-alert: #B02418;
           --db-ok:    #1F6B3A;
           --db-warn:  #8A5A00;
-          --db-in:    #2F6E4E;   /* 세입 */
-          --db-out:   #5C7CA6;   /* 세출 */
+          --db-in:    #257DE0;   /* 세입 — dataviz 검증 색 (파랑) */
+          --db-out:   #F47230;   /* 세출 — 주황. 흰 바탕 대비가 낮아 숫자를 항상 옆에 붙인다 */
       }
 
       .db-wrap { font-size: 13px; line-height: 1.5; color: var(--db-ink); }
@@ -187,6 +187,34 @@
           border-bottom: 1px solid currentColor; padding-bottom: 1px;
       }
       .db-more:hover { color: #17304F; }
+      /* ── B안 : 왼쪽 처리할 일 · 오른쪽 흐름 (2026-12-18) ── */
+      .db-layout { display:grid; grid-template-columns:340px minmax(0,1fr); gap:14px; align-items:start; }
+      .db-col { display:flex; flex-direction:column; gap:14px; min-width:0; }
+      .db-pair { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px; }
+      @media (max-width: 1200px) { .db-layout, .db-pair { grid-template-columns:minmax(0,1fr); } }
+      .db-panel { border-radius:6px; }
+      .db-task { display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:10px;
+          padding:11px 2px; border-bottom:1px solid var(--db-rule); text-decoration:none; color:inherit; }
+      .db-task:last-child { border-bottom:none; }
+            .db-task .ic { width:24px; height:24px; border-radius:50%; border:1.5px solid currentColor; display:flex;
+          align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+      .db-task .tt { display:flex; flex-direction:column; }
+      .db-task .tt b { font-weight:500; }
+      .db-task .tt small { color:var(--db-mute); font-size:12px; }
+      .db-task .v { font-size:18px; font-weight:700; }
+      .db-task.hot  .ic, .db-task.hot  .v { color:var(--db-alert); }
+      .db-task.warn .ic, .db-task.warn .v { color:var(--db-warn); }
+      .db-task.ok   .ic, .db-task.ok   .v { color:var(--db-ok); }
+      .db-cum { display:flex; gap:24px; align-items:flex-start; }
+      .db-cum .tot { display:flex; flex-direction:column; gap:12px; min-width:140px; }
+      .db-cum .tot span { font-size:12px; color:var(--db-label); }
+      .db-cum .tot b { display:block; font-size:22px; font-weight:700; }
+      .db-cum svg { width:100%; height:auto; display:block; }
+      .db-fbar { display:grid; grid-template-columns:100px minmax(0,1fr); gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--db-rule); }
+      .db-fbar:last-child { border-bottom:none; }
+      .db-fbar .bars { display:flex; flex-direction:column; gap:3px; }
+      .db-fbar .bars div { display:flex; align-items:center; gap:8px; font-size:12px; }
+      .db-fbar i { display:block; height:9px; border-radius:0 4px 4px 0; min-width:1px; }
   </style>
 
   <div class="layout-contents">
@@ -211,50 +239,43 @@
 
       <div class="db-warn" id="dbWarn"></div>
 
-      <nav class="db-todo" id="dbTodo"></nav>
-
-      <div class="db-grid">
-
-        <!-- 12개월 막대라 가로가 필요하다. 두 칸을 다 쓴다. -->
-        <section class="db-panel full">
-          <h3>월별 세입·세출<span class="side">세입내역서 · 세출내역서 기준</span></h3>
-          <div class="body">
-            <p class="db-legend">
-              <span><i class="in"></i> 세입</span>
-              <span><i class="out"></i> 세출</span>
-              <span style="color:var(--db-mute)">이월 분개는 빼고 셉니다.</span>
-            </p>
-            <div class="db-months" id="dbMonths"></div>
-            <p class="db-foot" id="dbMonthFoot"></p>
+      <div class="db-layout">
+        <div class="db-col">
+          <section class="db-panel">
+            <h3>처리할 일<span class="side">눌러서 바로 이동</span></h3>
+            <div class="body" id="dbTodo" style="padding-top:4px"></div>
+          </section>
+          <section class="db-panel">
+            <h3>이번 달 급여<span class="side">급여명세서 발송</span></h3>
+            <div class="body" id="dbPayroll"></div>
+          </section>
+        </div>
+        <div class="db-col">
+          <section class="db-panel">
+            <h3>누적 세입·세출<span class="side">세입내역서 · 세출내역서 기준 · 이월 분개 제외</span></h3>
+            <div class="body"><div class="db-cum" id="dbMonths"></div><p class="db-foot" id="dbMonthFoot"></p></div>
+          </section>
+          <div class="db-pair">
+            <section class="db-panel">
+              <h3>재원별 세입·세출<span class="side">세입내역서 · 세출내역서 기준</span></h3>
+              <div class="body" id="dbFund"></div>
+            </section>
+            <section class="db-panel">
+              <h3>최근 전표<span class="side">전표입력</span></h3>
+              <div class="body" id="dbRecent"></div>
+            </section>
           </div>
-        </section>
-
-        <section class="db-panel">
-          <h3>재원별 세입·세출<span class="side">세입내역서 · 세출내역서 기준</span></h3>
-          <div class="body" id="dbFund"></div>
-        </section>
-
-        <section class="db-panel">
-          <h3>관별 수지<span class="side">계정과목 단위</span></h3>
-          <div class="body" id="dbAccount"></div>
-        </section>
-
-        <section class="db-panel">
-          <h3>최근 전표<span class="side">전표입력</span></h3>
-          <div class="body" id="dbRecent"></div>
-        </section>
-
-        <section class="db-panel">
-          <h3>이번 달 급여<span class="side">급여명세서 발송</span></h3>
-          <div class="body" id="dbPayroll"></div>
-        </section>
-
-        <!-- 카드는 0 건이 정상 상태다. 판을 크게 잡을 이유가 없어 한 줄로 둔다. -->
-        <section class="db-panel full">
-          <h3>전표 없는 카드 사용<span class="side">카드내역</span></h3>
-          <div class="body" id="dbCard"></div>
-        </section>
-
+          <div class="db-pair">
+            <section class="db-panel">
+              <h3>관별 수지<span class="side">계정과목 단위</span></h3>
+              <div class="body" id="dbAccount"></div>
+            </section>
+            <section class="db-panel">
+              <h3>전표 없는 카드 사용<span class="side">카드내역</span></h3>
+              <div class="body" id="dbCard"></div>
+            </section>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -319,68 +340,44 @@
      });
     }
 
-    // ── 손대야 할 것 ───────────────────────────────────
+    // 화면 이동 링크는 넣지 않는다 — 메뉴마다 권한을 주므로 (2026-12-18 결정). 어느 화면에서 처리하는지는 글자로만 알린다.
+    // ── 처리할 일 (B안) ──────────────────────────────
+    // 남은 일은 위로, 끝난 일(0)은 아래로. 색만으로 구분하지 않게 기호(! ✓)를 같이 붙인다.
     drawTodo(d) {
      const pay = d.payroll || {};
-     const months = d.monthly || [];
-
-     // 자료가 있는 마지막 달을 이번 달로 본다.
-     // 오늘이 9월이어도 9월 전표가 아직 없으면 8월을 보여 주는 게 맞다.
-     let cur = null;
-     months.forEach(function (m) { if (m.hasData) cur = m; });
-
      const notSent = Math.max((pay.total || 0) - (pay.sent || 0), 0);
-     const label = cur ? cur.month + '월' : '이번 달';
-
      const items = [
-      // 왼쪽 둘은 규모, 오른쪽 둘은 손댈 것. 성격이 달라 순서를 섞지 않는다.
-      { cls: 'in',  v: ERPDashboardPage.won(cur ? cur.income : 0),  t: label + ' 세입' },
-      { cls: 'out', v: ERPDashboardPage.won(cur ? cur.expense : 0), t: label + ' 세출' },
-      { cls: (d.noSlipCard || 0) === 0 ? 'zero' : 'hot',
-       v: (d.noSlipCard || 0) + '건', t: '전표 없는 카드 사용',
-       href: '/account_management/card_history' },
-      { cls: notSent === 0 ? 'zero' : 'hot',
-       v: notSent + '명', t: '명세서 못 받은 직원',
-       href: '/payslip/payslip' }
+      { n: notSent, unit: '명', t: '명세서 못 받은 직원', go: '급여명세서 발송', href: '/payslip/payslip', lv: 'hot' },
+      { n: Number(d.unfixedSlip || 0), unit: '건', t: '확정 안 한 전표', go: '전표입력', href: '/account_management/slip_status', lv: 'warn' },
+      { n: Number(d.noSlipCard || 0), unit: '건', t: '전표 없는 카드 사용', go: '카드내역', href: '/account_management/card_history', lv: 'hot' },
+      { n: Number(d.unpaidCard || 0), unit: '건', t: '지급전표 미발행 카드', go: '카드내역', href: '/account_management/card_history', lv: 'warn' }
      ];
-
-     let html = '';
-     items.forEach(function (it) {
-      // 0 이면 조용해진다. 빨간 0 은 아무 뜻이 없다.
-      const inner = '<span class="n db-num">' + it.v + '</span>' +
-       '<span class="t">' + it.t + '</span>';
-      html += it.href
-       ? '<a class="' + it.cls + '" href="' + it.href + '">' + inner + '</a>'
-       : '<a class="' + it.cls + '">' + inner + '</a>';
-     });
-     $('#dbTodo').html(html);
+     items.sort((a, b) => (b.n > 0) - (a.n > 0));
+     $('#dbTodo').html(items.map(it => {
+      const cls = it.n > 0 ? it.lv : 'ok';
+      return '<div class="db-task ' + cls + '">' +
+       '<span class="ic" aria-hidden="true">' + (it.n > 0 ? '!' : '✓') + '</span>' +
+       '<span class="tt"><b>' + it.t + '</b><small>' + it.go + '</small></span>' +
+       '<span class="v db-num">' + it.n + it.unit + '</span></div>';
+     }).join(''));
     }
 
-    // ── 재원별 세입·세출 ───────────────────────────────
+    // ── 재원별 세입·세출 (B안 : 가로 막대, 숫자는 막대 옆에) ──
     drawFund(rows) {
      if (!rows.length) {
       $('#dbFund').html('<div class="db-none">재원이 지정된 전표가 없습니다.</div>');
       return;
      }
-     let ti = 0, te = 0;
-     let html = '<div class="db-scroll"><table><thead><tr><th>재원</th>' +
-      '<th class="n">세입</th><th class="n">세출</th><th class="n">순액</th>' +
-      '</tr></thead><tbody>';
-     rows.forEach(function (r) {
-      const inc = Number(r.income || 0), exp = Number(r.expense || 0);
-      ti += inc; te += exp;
-      html += '<tr><td>' + ERPDashboardPage.esc(r.mssecnm || r.mssec) + '</td>' +
-       '<td class="n db-num">' + ERPDashboardPage.won(inc) + '</td>' +
-       '<td class="n db-num">' + ERPDashboardPage.won(exp) + '</td>' +
-       '<td class="n db-num' + (inc - exp < 0 ? ' db-neg' : '') + '">' +
-       ERPDashboardPage.won(inc - exp) + '</td></tr>';
+     let max = 0, ti = 0, te = 0;
+     rows.forEach(r => { max = Math.max(max, Number(r.income || 0), Number(r.expense || 0)); ti += Number(r.income || 0); te += Number(r.expense || 0); });
+     const w = v => max > 0 ? Math.round(Number(v || 0) / max * 72) : 0;
+     let html = '<p class="db-legend"><span><i class="in"></i> 세입</span><span><i class="out"></i> 세출</span></p><div class="db-scroll">';
+     rows.forEach(r => {
+      html += '<div class="db-fbar"><span>' + ERPDashboardPage.esc(r.mssecnm || r.mssec) + '</span><div class="bars">' +
+       '<div><i style="width:' + w(r.income) + '%;background:var(--db-in)" title="세입"></i><span class="db-num">' + ERPDashboardPage.won(r.income) + '</span></div>' +
+       '<div><i style="width:' + w(r.expense) + '%;background:var(--db-out)" title="세출"></i><span class="db-num">' + ERPDashboardPage.won(r.expense) + '</span></div></div></div>';
      });
-     html += '</tbody><tfoot><tr><td>합계</td>' +
-      '<td class="n db-num">' + ERPDashboardPage.won(ti) + '</td>' +
-      '<td class="n db-num">' + ERPDashboardPage.won(te) + '</td>' +
-      '<td class="n db-num' + (ti - te < 0 ? ' db-neg' : '') + '">' +
-      ERPDashboardPage.won(ti - te) + '</td></tr></tfoot></table></div>' +
-      '<p class="db-foot">재원이 다르면 남은 돈이 있어도 목적 외로 못 씁니다.</p>';
+     html += '</div><p class="db-foot">합계 세입 <b class="db-num">' + ERPDashboardPage.won(ti) + '</b> · 세출 <b class="db-num">' + ERPDashboardPage.won(te) + '</b> · 순액 <b class="db-num' + (ti - te < 0 ? ' db-neg' : '') + '">' + ERPDashboardPage.won(ti - te) + '</b><br>재원이 다르면 남은 돈이 있어도 목적 외로 못 씁니다.</p>';
      $('#dbFund').html(html);
     }
 
@@ -400,34 +397,39 @@
        (unfixed ? ' · 미확정' : '') + '</span></td>' +
        '<td class="n db-num">' + ERPDashboardPage.won(r.amt) + '</td></tr>';
      });
-     html += '</tbody></table></div>' +
-      '<a class="db-more" href="/account_management/slip_status">전표입력에서 보기</a>';
+     html += '</tbody></table></div>';
      $('#dbRecent').html(html);
     }
 
-    // ── 월별 세입·세출 ─────────────────────────────────
+    // ── 누적 세입·세출 (B안 : 꺾은선 2개, 끝에 이름표) ──
     drawMonths(rows) {
-     const H = 118;
-     let max = 0;
-     rows.forEach(function (r) { max = Math.max(max, r.income || 0, r.expense || 0); });
-     const px = v => (max > 0 && v > 0) ? Math.max(Math.round(v / max * H), 2) : 0;
-
-     let html = '';
-     rows.forEach(function (r) {
-      const none = !r.hasData;
-      html += '<div class="db-mo' + (none ? ' none' : '') + '"><div class="pair">' +
-       (none ? '' :
-        '<b class="in"  style="height:' + px(r.income)  + 'px" title="세입 ' + ERPDashboardPage.won(r.income)  + '"></b>' +
-        '<b class="out" style="height:' + px(r.expense) + 'px" title="세출 ' + ERPDashboardPage.won(r.expense) + '"></b>') +
-       '</div><span class="lb">' + r.month + '월</span></div>';
-     });
-     $('#dbMonths').html(html);
-
+     let ci = 0, ce = 0, last = 0;
+     const pts = rows.map(r => { ci += Number(r.income || 0); ce += Number(r.expense || 0); if (r.hasData) last = r.month; return { m: r.month, i: ci, e: ce, has: !!r.hasData }; });
+     const W = 760, H = 210, L = 64, RM = 96, T = 12, B = 30;
+     const shown = pts.filter(p => p.m <= (last || 0));
+     const max = Math.max(1, ...shown.map(p => Math.max(p.i, p.e))) * 1.08;
+     const X = m => L + (m - 1) * (W - L - RM) / 11, Y = v => T + (H - T - B) * (1 - v / max);
+     const won = ERPDashboardPage.won, sum = shown.length ? shown[shown.length - 1] : { i: 0, e: 0 };
+     const diff = sum.i - sum.e;
+     const tot = '<div class="tot"><div><span>세입 누계</span><b class="db-num" style="color:var(--db-in)">' + won(sum.i) + '</b></div>' +
+      '<div><span>세출 누계</span><b class="db-num" style="color:var(--db-out)">' + won(sum.e) + '</b></div>' +
+      '<div><span>차액</span><b class="db-num" style="font-size:17px;color:' + (diff < 0 ? 'var(--db-alert)' : 'var(--db-ok)') + '">' + (diff > 0 ? '+' : '') + won(diff) + '</b></div></div>';
+     if (!shown.length) { $('#dbMonths').html(tot + '<div class="db-none">이 연도에 등록된 전표가 없습니다.</div>'); $('#dbMonthFoot').text(''); return; }
+     let g = '';
+     for (let k = 0; k <= 4; k++) { const v = max / 1.08 * k / 4; g += '<line x1="' + L + '" x2="' + (W - RM) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#DDE3E9"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="#5F6E7E">' + won(Math.round(v / 1e6)) + '</text>'; }
+     for (let m = 1; m <= 12; m++) g += '<text x="' + X(m) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#45566A">' + m + '월</text>';
+     const line = (k, c) => '<polyline fill="none" stroke="' + c + '" stroke-width="2" points="' + shown.map(p => X(p.m) + ',' + Y(p[k])).join(' ') + '"><title></title></polyline>';
+     const e = shown[shown.length - 1], up = Y(e.i) <= Y(e.e);
+     const dot = (k, c, dy, t) => '<circle cx="' + X(e.m) + '" cy="' + Y(e[k]) + '" r="4" fill="' + c + '" stroke="#fff" stroke-width="2"/><text x="' + (X(e.m) + 10) + '" y="' + (Y(e[k]) + dy) + '" font-size="12" fill="#1B2430">' + t + '</text>';
+     // 점마다 마우스를 올리면 그 달 누계가 보인다
+     const hit = shown.map(p => '<rect x="' + (X(p.m) - 14) + '" y="' + T + '" width="28" height="' + (H - T - B) + '" fill="transparent"><title>' + p.m + '월 누계  세입 ' + won(p.i) + '  /  세출 ' + won(p.e) + '</title></rect>').join('');
+     const svg = '<svg role="img" aria-label="월별 누적 세입과 세출" viewBox="0 0 ' + W + ' ' + H + '">' + g +
+      line('i', 'var(--db-in)') + line('e', 'var(--db-out)') +
+      dot('i', 'var(--db-in)', up ? -6 : 16, '세입') + dot('e', 'var(--db-out)', up ? 16 : -6, '세출') + hit + '</svg>';
+     $('#dbMonths').html(tot + '<div style="flex:1;min-width:0"><p class="db-legend" style="margin-bottom:4px"><span><i class="in"></i> 세입</span><span><i class="out"></i> 세출</span><span style="color:var(--db-mute)">세로축 백만원</span></p>' + svg + '</div>');
      let top = null;
-     rows.forEach(function (r) { if (r.hasData && (!top || r.expense > top.expense)) top = r; });
-     $('#dbMonthFoot').html(top && top.expense > 0
-      ? top.month + '월 세출이 가장 큽니다. <b>' + ERPDashboardPage.won(top.expense) + '</b>'
-      : '이 연도에 등록된 전표가 없습니다.');
+     rows.forEach(r => { if (r.hasData && (!top || r.expense > top.expense)) top = r; });
+     $('#dbMonthFoot').html(top && top.expense > 0 ? top.month + '월 세출이 가장 큽니다. <b>' + won(top.expense) + '</b>' : '');
     }
 
     // ── 급여 ───────────────────────────────────────────
@@ -447,7 +449,6 @@
      html += ERPDashboardPage.kv('메일주소 없는 직원', (p.noEmail || 0) + '명', p.noEmail > 0 ? 'ng' : 'ok');
      html += ERPDashboardPage.kv('근태 미입력', (p.noAttendance || 0) + '명', p.noAttendance > 0 ? '' : 'ok');
      html += ERPDashboardPage.kv('지급 총액', ERPDashboardPage.won(p.netSum), '');
-     html += '<a class="db-more" href="/payslip/payslip">급여명세서 발송</a>';
      $('#dbPayroll').html(html);
     }
 
@@ -469,8 +470,7 @@
      });
      html += '</tbody><tfoot><tr><td>합계</td>' +
       '<td class="n db-num">' + ERPDashboardPage.won(ti) + '</td>' +
-      '<td class="n db-num">' + ERPDashboardPage.won(te) + '</td></tr></tfoot></table></div>' +
-      '<a class="db-more" href="/settlement/Expensestatement">세출내역서</a>';
+      '<td class="n db-num">' + ERPDashboardPage.won(te) + '</td></tr></tfoot></table></div>';
      $('#dbAccount').html(html);
     }
 
@@ -496,8 +496,7 @@
         '<td class="n db-num">' + ERPDashboardPage.won(r.buy_sum) + '</td></tr>';
       });
       html = step + html + '</tbody></table></div>' +
-       '<p class="db-foot">오래 둘수록 어느 사업 것인지 기억이 흐려집니다.</p>' +
-       '<a class="db-more" href="/account_management/card_history">카드내역에서 전표 만들기</a>';
+       '<p class="db-foot">오래 둘수록 어느 사업 것인지 기억이 흐려집니다.</p>';
       $('#dbCard').html(html);
      }
 

@@ -29,6 +29,9 @@ public class CarryOverController {
 	@GetMapping("/list")
 	public AjaxResult list(@RequestParam String fyy, @RequestParam(required = false) String flag) { return run(() -> service.list(fyy, flag), "조회"); }
 
+	@GetMapping("/status")
+	public AjaxResult status(@RequestParam String fyy) { return run(() -> service.status(fyy), "이월 상태 조회"); }
+
 	@PostMapping("/create")
 	public AjaxResult create(@RequestBody Map<String, Object> body) { return run(() -> service.create(body), "이월생성"); }
 

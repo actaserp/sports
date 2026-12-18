@@ -158,6 +158,17 @@ public class CarryOverService {
 	}
 
 	/** wf_chk_after_iweol('iweol') : 다음 해 기초에 금액 있는 자료가 있으면 true */
+	/** 결산 대시보드용 : fyy 년도 자료가 다음 해로 이월됐는지 (조회만, 원본에 없는 기능) */
+	public Map<String, Object> status(String fyy) {
+		MapSqlParameterSource p = key(fyy);
+		Map<String, Object> out = new HashMap<>();
+		out.put("year", p.getValue("yyyy"));
+		out.put("nextYear", p.getValue("yyyy1"));
+		out.put("carried", afterIweol(p));
+		out.put("hasBase", hasBase(p));
+		return out;
+	}
+
 	private boolean afterIweol(MapSqlParameterSource p) {
 		String w = " a, tb_ac001 b WHERE a.custcd = b.custcd AND a.acccd = b.acccd AND a.custcd = :custcd AND a.spjangcd = :spjangcd AND ISNULL(a.dramt, 0) + ISNULL(a.cramt, 0) <> 0";
 		if (cnt("SELECT COUNT(a.acccd) AS cnt FROM tb_ab001" + w + " AND a.yymmdd = :yymmdd1", p) > 0) return true;
