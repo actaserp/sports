@@ -214,8 +214,10 @@ public class PaymentDetailService {
     p.addValue("pid", personid);
     p.addValue("spjangcd", spjangcd);
 
-    Map<String, Object> row = sqlRunner.getRow(
-      "SELECT Code AS personCode FROM person WHERE id = :pid AND spjangcd = :spjangcd", p);
+    // getRow 는 0건이면 ERROR 로그를 남겨서 getRows 로 조회 (사원이 연결되지 않은 사용자는 정상적으로 null)
+    Map<String, Object> row = sqlRunner.getRows(
+      "SELECT Code AS personCode FROM person WHERE id = :pid AND spjangcd = :spjangcd", p)
+      .stream().findFirst().orElse(null);
 
     if (row == null || row.get("personCode") == null) return null;
     return ((String) row.get("personCode")).replaceFirst("^p", "");

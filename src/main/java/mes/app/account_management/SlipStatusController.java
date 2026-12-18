@@ -207,17 +207,20 @@ public class SlipStatusController {  //전표입력현황
 			String approvers = body.get("approvers") == null ? null : String.valueOf(body.get("approvers"));
 
 			byte[] pdf = buildPdf(printType, spdate + spnum, approvers, null);
-			String pdfKey = slipApprovalService.submit(spdate, spnum, perid(auth), printType, pdf);
-
-			// NCP 업로드 (PB 의 /appkey 호출) — 전표 PDF, 첨부가 있으면 첨부도
-			StringBuilder warn = new StringBuilder();
+			String perid = perid(auth);
+			// 1) 검사 + 전표 PDF 저장
+			String pdfKey = slipApprovalService.preparePdf(spdate, spnum, perid, printType, pdf);
+			// 2) NCP 업로드 (PB 의 /appkey 호출) — 실패하면 PB 처럼 상신하지 않는다
 			if (approvalFilePDFService.uploadToNcp(pdfKey, pdf, approvalFilePDFService.getFilenameByKey(pdfKey), "voucher") == null)
-				warn.append("전표 PDF 업로드에 실패했습니다. ");
+				throw new IllegalStateException("전표 PDF 업로드에 실패해 상신하지 않았습니다. 잠시 뒤 다시 시도하세요.");
 			String ak = slipApprovalService.attachKey(spdate, spnum);
 			byte[] atch = approvalFilePDFService.getPdfByKeyForA(ak);
 			if (atch != null && approvalFilePDFService.uploadToNcp(ak, atch, approvalFilePDFService.getFilenameByKeyForA(ak), "attachment") == null)
-				warn.append("첨부파일 업로드에 실패했습니다. ");
-			r.message = warn.toString();
+				throw new IllegalStateException("첨부파일 업로드에 실패해 상신하지 않았습니다. 잠시 뒤 다시 시도하세요.");
+			// 3) 상신 (PB wf_appinsert)
+			slipApprovalService.appinsert(spdate, spnum, perid, printType);
+			r.data = pdfKey;   // 화면 완료 문구 "결재상신되었습니다. [키]"
+
 		} catch (IllegalArgumentException | IllegalStateException e) {
 			r.success = false; r.message = e.getMessage();
 		} catch (Exception e) {

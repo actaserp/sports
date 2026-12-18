@@ -2783,14 +2783,15 @@
      const sd = ($('#spdate').val() || '').replace(/-/g, ''), sn = $('#spnum').val() || '';
      if (!sn) { Alert.alert('', '저장된 전표를 먼저 선택하세요.'); return; }
      const g = (_this.app && _this.app.appgubun) || '';
-     if (g && g !== '131') { Alert.alert('', '이미 상신된 전표입니다.'); return; }
+     if (g && g !== '131') { Alert.alert('', '이미 결재상신 되었습니다!'); return; }
      if (_this.pendingAttach) { Alert.alert('', '선택한 첨부파일이 아직 저장되지 않았습니다. 먼저 [저장]하세요.'); return; }
 
      const def = sessionStorage.getItem('slip_print_type') || (_this.app && _this.app.printType) || '1';
      const forms = '1:전표(산출내역)|2:결의양식1|3:결의양식2(하단)|4:결의양식2(상단)|5:결의양식3(세입세출)|6:결의양식3(대체)|7:전표(산출내역)-하단결재|9:결의양식3(전체)|8:지출결의서(한자)'.split('|').map(s => { const i = s.indexOf(':'); return [s.slice(0, i), s.slice(i + 1)]; });
      const ov = $('<div style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;"></div>');
      const box = $('<div style="background:#fff;border-radius:10px;padding:20px 22px;min-width:320px;box-shadow:0 20px 40px rgba(0,0,0,.2);"></div>');
-     box.append('<div style="font-size:16px;font-weight:700;margin-bottom:12px;">전자결재 상신</div>');
+     box.append('<div style="font-size:16px;font-weight:700;margin-bottom:6px;">전자결재 상신</div>');
+     box.append($('<div style="font-size:13px;margin-bottom:12px;"></div>').text(sd + '_' + sn + ' : 결재를 상신하시겠습니까?'));   // PB 확인 문구
      const sel = $('<select style="width:100%;padding:4px 8px;margin-bottom:14px;"></select>');
      forms.forEach(f => sel.append($('<option>').val(f[0]).text(f[1])));
      sel.val(def);
@@ -2806,7 +2807,7 @@
       AjaxUtil.postJsonData(_this.url + '/approval/submit',
        {spdate: sd, spnum: sn, printType: printType, approvers: sessionStorage.getItem('slip_print_approvers') || ''},
        function (r) {
-        if (r && r.success) Alert.alert('', '상신되었습니다.' + (r.message ? '\n' + r.message : ''));
+        if (r && r.success) Alert.alert('', '결재상신되었습니다. [' + (r.data || '') + ']');   // PB 완료 문구
         else Alert.alert('', (r && r.message) || '상신 실패');
         _this.loadApproval(); _this.searchMainData();
        });
@@ -2819,10 +2820,10 @@
      const a = _this.app || {};
      if (!sn) return;
      if (a.appgubun !== '001') { Alert.alert('', '상신 상태인 전표만 취소할 수 있습니다.'); return; }
-     if (a.appperid !== a.perid) { Alert.alert('', '상신한 사람만 취소할 수 있습니다.'); return; }
-     Alert.confirm('', '전자결재 상신을 취소하시겠습니까?', function () {
+     if (a.appperid !== a.perid) { Alert.alert('', '결재자만 취소가 가능합니다.'); return; }
+     Alert.confirm('', '결재를 취소하시겠습니까?', function () {
       AjaxUtil.postJsonData(_this.url + '/approval/cancel', {spdate: sd, spnum: sn}, function (r) {
-       if (r && r.success) Alert.alert('', '상신이 취소되었습니다.');
+       if (r && r.success) Alert.alert('', '취소되었습니다.');
        else Alert.alert('', (r && r.message) || '취소 실패');
        _this.loadApproval(); _this.searchMainData();
       });
