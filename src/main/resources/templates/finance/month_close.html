@@ -1,0 +1,241 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 월마감처리 (원본 w_geolsan003) — 디자인 가안 A(압축 분할형, 2026-12-17). 한 달 삭제는 없음, 일괄삭제는 있음. 원본 버그는 MonthCloseService 주석 -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; }
+    .layout-contents { min-width: 0; max-width: 100%; box-sizing: border-box; }
+    /* 화면 폭을 넘지 않게 : 좁으면 작업줄이 줄바꿈되고, 목록이 줄어든다 */
+    .mc { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; color: #1B2430; }   /* 흰 카드 · 안쪽 여백은 공통 .section (통합손익계산서와 같게) */
+    .mc-body > * { min-width: 0; }
+    /* 표 글자색은 한 가지 (공통 CSS 가 숫자에 다른 색을 입히지 않게) */
+    .mc-list .et td { color: #1B2430; }
+    .mc-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .mc-bar .k { font-size: 12px; color: #45566A; font-weight: 600; }
+    .mc-bar .lbl { font-size: 12px; color: #45566A; }
+    .mc-bar input[type=text] { width: 60px !important; height: 30px !important; box-sizing: border-box; border: 1px solid #C0CAD3 !important; border-radius: 4px !important; text-align: center; font-size: 13px; padding: 0 22px 0 6px !important; }   /* 오른쪽 지우기(ⓧ) 단추 자리 */
+    .mc-bar input.yy { width: 84px !important; }
+    .mc-bar .til { color: #8A99A8; }
+    .mc-bar .sp { flex: 1; }
+    .mc-btn { height: 30px; padding: 0 14px; border: 1px solid #8A99A8; border-radius: 4px; background: #fff; color: #1B2430; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .mc-btn:hover { background: #EEF2F6; }
+    .mc-btn.pri { background: #24466F; border-color: #24466F; color: #fff; padding: 0 16px; }
+    .mc-btn.pri:hover { background: #1B3554; }
+    .mc-btn.del { border-color: #C98B84; color: #9E2A20; }
+    .mc-btn.del:hover { background: #FBF0EE; }
+    .mc-btn:focus-visible, .mc-seg label:focus-within { outline: 2px solid #24466F; outline-offset: 1px; }
+    /* 마감 Y / 해제 N 붙은 버튼 (안은 라디오) */
+    .mc-seg { display: inline-flex; border: 1px solid #C0CAD3; border-radius: 4px; overflow: hidden; }
+    .mc-seg label { margin: 0; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 12px; color: #45566A; background: #fff; cursor: pointer; }
+    .mc-seg label + label { border-left: 1px solid #C0CAD3; }
+    .mc-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .mc-seg label:has(input:checked) { background: #24466F; color: #fff; }
+    .mc-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 12px; }
+    .mc-list { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid #D5DCE3; border-radius: 6px; overflow: hidden; }
+    .mc-list #grid { flex: 1 1 auto; min-height: 200px; overflow: auto; }
+    .mc-list .et-foot { border-top: 1px solid #E6EAEF; padding: 6px 12px; font-size: 12px; color: #6B7A8C; }
+    .mc-side { display: flex; flex-direction: column; gap: 12px; }
+    .mc-card { background: #fff; border: 1px solid #D5DCE3; border-radius: 6px; }
+    .mc-card .hd { padding: 10px 14px; border-bottom: 1px solid #E6EAEF; font-size: 13px; font-weight: 600; color: #45566A; }
+    .mc-card .bd { padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+    .mc-row { display: flex; align-items: center; gap: 12px; }
+    .mc-row > .k { width: 64px; flex: 0 0 64px; color: #45566A; }
+    .mc-row #fYm { width: 110px !important; height: 32px !important; box-sizing: border-box; border: 1px solid #C0CAD3 !important; border-radius: 4px !important; padding: 0 8px !important; font-size: 18px !important; font-weight: 700; color: #1B2430; }
+    /* 고른 달은 글자로만 보인다 (신규일 때만 입력칸) */
+    .mc-row #fYm[readonly] { border-color: transparent !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; outline: none; }
+    .mc-row .yn { display: flex; gap: 14px; }
+    .mc-row .yn label { display: inline-flex; align-items: center; gap: 5px; margin: 0; cursor: pointer; font-weight: 400; }
+    .mc-native { -webkit-appearance: auto !important; appearance: auto !important; width: 16px !important; height: 16px !important; margin: 0 !important; accent-color: #24466F; }
+    .mc-native::before, .mc-native::after { content: none !important; display: none !important; }
+    .mc-help { background: #fff; border: 1px solid #D5DCE3; border-radius: 6px; padding: 10px 14px; font-size: 12px; color: #45566A; }
+    .mc-help summary { cursor: pointer; font-weight: 600; }
+    .mc-help ul { margin: 8px 0 0; padding-left: 16px; line-height: 1.7; }
+    /* 마감여부 표시 : 색 + 자물쇠 + 글자 (색만으로 구분하지 않는다) */
+    .mc-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 10px; padding: 1px 10px; font-size: 12px; line-height: 18px; }
+    .mc-chip.y { color: #0F5A1C; background: #E3F3E5; }
+    .mc-chip.n { color: #8A4B00; background: #FFF1DC; }
+    .mc-chip svg { width: 12px; height: 12px; }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section mc">
+      <div class="mc-bar">
+        <span class="k">일괄 작업</span>
+        <div class="mc-seg" role="radiogroup" aria-label="마감구분">
+          <label><input type="radio" name="cYn" value="Y"> 마감 Y</label>
+          <label><input type="radio" name="cYn" value="N"> 해제 N</label>
+        </div>
+        <label class="lbl" for="cYy">기간</label>
+        <input class="yy" id="cYy" maxlength="4" type="text">
+        <input id="cFmm" maxlength="2" type="text" aria-label="시작월"><span class="til">~</span><input id="cTmm" maxlength="2" type="text" aria-label="끝월">
+        <button class="mc-btn" id="btnBatch" type="button">일괄처리</button>
+        <button class="mc-btn del" id="btnBatchDel" type="button">일괄삭제</button>
+        <span class="sp"></span>
+        <button class="mc-btn" id="btnSearch" type="button" title="조회 (F4)">조회</button>
+        <button class="mc-btn" id="btnNew" type="button">신규</button>
+        <button class="mc-btn pri" id="btnSave" type="button">저장</button>
+      </div>
+
+      <div class="mc-body">
+        <div class="mc-list">
+          <div id="grid"></div>
+          <div class="et-foot"><span id="gridCount"></span></div>
+        </div>
+        <div class="mc-side">
+          <div class="mc-card">
+            <div class="hd" id="fTitle">선택한 달</div>
+            <div class="bd">
+              <div class="mc-row"><span class="k">년월</span><input id="fYm" maxlength="7" placeholder="YYYY.MM" type="text" aria-label="년월"></div>
+              <div class="mc-row"><span class="k">마감여부</span>
+                <span class="yn" role="radiogroup" aria-label="마감여부">
+                  <label><input class="mc-native" type="radio" name="fYn" value="Y"> 마감</label>
+                  <label><input class="mc-native" type="radio" name="fYn" value="N"> 해제</label>
+                </span></div>
+              <div class="mc-row"><span class="k">마감횟수</span><span id="fCnt"></span></div>
+            </div>
+          </div>
+          <details class="mc-help">
+            <summary>마감 규칙 보기</summary>
+            <ul>
+              <li>마감한 달은 전표를 입력·수정·삭제할 수 없습니다.</li>
+              <li>마감은 앞 달부터, 해제는 최근 달부터 차례대로 합니다.</li>
+              <li>다음 해로 이월된 자료가 있으면 그 해의 마감을 해제할 수 없습니다 (이월 취소 후 해제).</li>
+              <li>일괄처리 : 기간에 자료가 없으면 그 달들을 새로 마감(Y)합니다. 있으면 고른 마감구분으로 바꿉니다.</li>
+              <li>일괄삭제 : 기간의 마감 기록을 지웁니다. 지운 달은 마감이 풀립니다.</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const ymTxt = v => { v = digits(v); return v.length === 6 ? v.slice(0, 4) + '.' + v.slice(4) : v; };
+   const p2 = n => String(n).padStart(2, '0');
+   const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+   const OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+   const ynTxt = v => v === 'Y' ? '마감' : v === 'N' ? '해제' : (v || '');
+   const ynHtml = v => v === 'Y' ? '<span class="mc-chip y">' + LOCK + '마감</span>' : v === 'N' ? '<span class="mc-chip n">' + OPEN + '해제</span>' : '';
+
+   class MonthClosePage {
+    constructor() {
+     this.url = '/api/finance/month_close';
+     this.isNew = false;
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_month_close', countEl: '#gridCount', readOnly: true, rowHeight: 28, emptyText: '자료가 존재하지 않습니다.',
+      fileName: '월마감',
+      columns: [
+       {key: 'yyyymm', header: '년월', width: '1*', align: 'center', format: ymTxt},
+       {key: 'endyn', header: '마감여부', width: '1*', align: 'center', format: ynTxt, render: ynHtml},
+       {key: 'endcnt', header: '마감횟수', width: '1*', align: 'center'}
+      ],
+      // 원본 dw_1 rowfocuschanged → dw_2.retrieve
+      onSelect: r => this.show(r)
+     });
+    }
+
+    init() {
+     // 원본 open : 올해 1월 ~ 이번 달
+     const t = new Date();
+     $('#cYy').val(t.getFullYear()); $('#cFmm').val('01'); $('#cTmm').val(p2(t.getMonth() + 1));
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnNew').on('click', () => this.newRow());
+     $('#btnSave').on('click', () => this.save());
+     $('#btnBatch').on('click', () => this.batch());
+     $('#btnBatchDel').on('click', () => this.batchDel());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     // 원본 dw_find · dw_2 ue_dwnkey : Enter 는 다음 칸으로 (Tab 과 같게)
+     const order = ['#cYy', '#cFmm', '#cTmm'];
+     order.forEach((id, i) => $(id).on('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const n = order[i + 1]; if (n) $(n).focus().select(); } }));
+     $('#fYm').on('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('input[name=fYn]').first().focus(); } });
+     this.search();
+    }
+
+    search(keep) {
+     AjaxUtil.getAsyncData(this.url + '/list', {}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.grid.setData((res && res.data) || []);
+      if (keep) { const r = this.grid.findRow(x => x.yyyymm === keep); if (r) this.grid.select(r); }
+     });
+    }
+
+    show(r) {
+     this.isNew = false;
+     $('#fTitle').text('선택한 달');
+     $('#fYm').val(r ? ymTxt(r.yyyymm) : '').prop('readonly', true);
+     $('input[name=fYn]').prop('checked', false);
+     if (r) $('input[name=fYn][value="' + r.endyn + '"]').prop('checked', true);
+     $('#fCnt').text(r ? (r.endcnt == null ? '' : r.endcnt) : '');
+    }
+
+    // 원본 ue_new : 이번 달, 마감횟수 1
+    newRow() {
+     const t = new Date();
+     this.isNew = true;
+     $('#fTitle').text('새 마감월');
+     $('#fYm').val(t.getFullYear() + '.' + p2(t.getMonth() + 1)).prop('readonly', false).focus();
+     $('input[name=fYn]').prop('checked', false);
+     $('#fCnt').text('1');
+    }
+
+    save() {
+     const ym = digits($('#fYm').val()), yn = $('input[name=fYn]:checked').val();
+     if (!ym) { Alert.alert('확인', '년월을 입력하세요'); return; }
+     if (!yn) { Alert.alert('확인', '마감여부를 입력하세요'); return; }
+     AjaxUtil.postJsonData(this.url + '/save', {yyyymm: ym, endyn: yn, _new: this.isNew ? '1' : ''}, res => {
+      if (res && res.success) { Notify.success('자료가 저장되었습니다.'); this.search(ym); }
+      else Alert.alert('확인', (res && res.message) || '자료저장시 오류가 발생하였습니다.');
+     });
+    }
+
+    // 원본 일괄삭제 : 기간의 마감 기록 삭제 (원본처럼 마감구분도 골라야 한다)
+    batchDel() {
+     const yn = $('input[name=cYn]:checked').val(), yy = digits($('#cYy').val());
+     const fm = p2(digits($('#cFmm').val()) || ''), tm = p2(digits($('#cTmm').val()) || '');
+     if (!yn) { Alert.alert('확인', 'Y:마감처리, N:마감해제를 선택하세요.'); return; }
+     if (!yy) { Alert.alert('확인', '년도를 입력하세요.'); return; }
+     if (!digits($('#cFmm').val())) { Alert.alert('확인', 'FROM월을 입력하세요.'); return; }
+     if (!digits($('#cTmm').val())) { Alert.alert('확인', 'TO월을 입력하세요.'); return; }
+     Alert.confirm('확인', '자료를 일괄삭제하시겠습니까?\n(' + yy + '년 ' + fm + '월 ~ ' + tm + '월의 마감 기록을 지웁니다. 지운 달은 전표를 다시 고칠 수 있습니다)', () => {
+      AjaxUtil.postJsonData(this.url + '/batch_delete', {yn, yyyy: yy, fmm: fm, tmm: tm}, r => {
+       if (r && r.success) { Notify.success('자료가 삭제되었습니다.'); this.search(); }
+       else Alert.alert('확인', (r && r.message) || 'delete error');
+      });
+     });
+    }
+
+    // 원본 cb_batch
+    batch() {
+     const yn = $('input[name=cYn]:checked').val(), yy = digits($('#cYy').val());
+     const fm = p2(digits($('#cFmm').val()) || ''), tm = p2(digits($('#cTmm').val()) || '');
+     if (!yn) { Alert.alert('확인', 'Y:마감처리, N:마감해제를 선택하세요.'); return; }
+     if (!yy) { Alert.alert('확인', '년도를 입력하세요.'); return; }
+     if (!digits($('#cFmm').val())) { Alert.alert('확인', 'FROM월을 입력하세요.'); return; }
+     if (!digits($('#cTmm').val())) { Alert.alert('확인', 'TO월을 입력하세요.'); return; }
+     AjaxUtil.getAsyncData(this.url + '/count', {yyyy: yy, fmm: fm, tmm: tm}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      const has = Number(res && res.data) > 0;
+      // 원본 : 자료가 없으면 wf_newinsert (항상 Y 로 새로 만든다)
+      const msg = has ? yy + '년 ' + fm + '월부터 ' + tm + '월까지 마감여부를 ' + yn + ' 로 처리합니다.'
+       : '자료를 일괄처리하시겠습니까?\n(' + yy + '년 ' + fm + '월 ~ ' + tm + '월을 새로 만들고 마감(Y)합니다)';
+      Alert.confirm('확인', msg, () => {
+       AjaxUtil.postJsonData(this.url + '/batch', {yn, yyyy: yy, fmm: fm, tmm: tm}, r2 => {
+        if (r2 && r2.success) { Notify.success('일괄처리가 되었습니다.'); this.search(); }
+        else Alert.alert('확인', (r2 && r2.message) || '일괄처리중 오류가 발생하였습니다.');
+       });
+      });
+     });
+    }
+   }
+
+   const page = new MonthClosePage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
+</html>

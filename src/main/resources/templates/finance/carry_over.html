@@ -1,0 +1,256 @@
+<html layout:decorate="~{layout_page}">
+<th:block layout:fragment="content">
+  <!-- 이월자료생성 (원본 w_geolsan004) — 월마감처리와 같은 A안 모양. 원본 버그 · 다른 점은 CarryOverService 주석 -->
+  <link rel="stylesheet" th:href="@{/css/common/ms-page.css}"/>
+  <link rel="stylesheet" th:href="@{/css/common/edit-table.css}"/>
+  <style>
+    .layout-contents { flex-direction: column; min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .co { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; color: #1B2430; }
+    .co-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .co-bar .lbl { font-size: 12px; color: #45566A; }
+    .co-bar input.yy { width: 84px !important; height: 30px !important; box-sizing: border-box; border: 1px solid #C0CAD3 !important; border-radius: 4px !important; text-align: center; font-size: 13px; padding: 0 22px 0 6px !important; }   /* 오른쪽 지우기(ⓧ) 단추 자리 */
+    .co-bar input.yy[readonly] { padding: 0 6px !important; }
+    .co-bar input.yy[readonly] { background: #EEF2F6 !important; color: #45566A; }
+    .co-bar select { width: 110px !important; height: 30px !important; font-size: 13px; }
+    .co-bar .sp { flex: 1; }
+    .co-chk { display: inline-flex; gap: 12px; padding: 0 10px; border-left: 1px solid #D5DCE3; }
+    .co-chk label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; color: #45566A; cursor: pointer; font-weight: 400; }
+    .co-native { -webkit-appearance: auto !important; appearance: auto !important; width: 16px !important; height: 16px !important; margin: 0 !important; accent-color: #24466F; }
+    .co-native::before, .co-native::after { content: none !important; display: none !important; }
+    .co-btn { height: 30px; padding: 0 14px; border: 1px solid #8A99A8; border-radius: 4px; background: #fff; color: #1B2430; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .co-btn:hover { background: #EEF2F6; }
+    .co-btn.pri { background: #24466F; border-color: #24466F; color: #fff; padding: 0 16px; }
+    .co-btn.pri:hover { background: #1B3554; }
+    .co-btn.del { border-color: #C98B84; color: #9E2A20; }
+    .co-btn.del:hover { background: #FBF0EE; }
+    .co-btn:focus-visible { outline: 2px solid #24466F; outline-offset: 1px; }
+    .co-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #D5DCE3; border-radius: 6px; overflow: hidden; }
+    .co-list #grid { flex: 1 1 auto; min-height: 200px; overflow: auto; }
+    .co-list .et td { color: #1B2430; }
+    /* 입력할 수 있는 칸 : 머리글 글자 파랑 (EditTable 이 고칠 수 있는 칸 머리글에 et-edit 를 붙인다) */
+    .co-list .et th.et-edit, .co-list .et tr.co-band th.ed { color: #1F5FBF !important; }
+    /* 원본처럼 두 줄 머리글 : 위 줄 「고유목적 · 수익사업」 */
+    .co-list .et thead tr.co-band th { top: 0; height: 26px; box-sizing: border-box; text-align: center; border-bottom: 1px solid #CBD3DB; }
+    .co-list .et thead tr.co-band th.blank { border-bottom-color: transparent; }
+    .co-list .et thead tr.co-band ~ tr th { top: 26px; }
+    .co-list .et-foot { border-top: 1px solid #E6EAEF; padding: 6px 12px; font-size: 12px; color: #6B7A8C; display: flex; justify-content: space-between; gap: 12px; }
+    .co-help { background: #fff; border: 1px solid #D5DCE3; border-radius: 6px; padding: 10px 14px; font-size: 12px; color: #45566A; }
+    .co-help summary { cursor: pointer; font-weight: 600; }
+    .co-help ul { margin: 8px 0 0; padding-left: 16px; line-height: 1.7; }
+  </style>
+
+  <div class="layout-contents">
+    <section class="section co">
+      <div class="co-bar">
+        <label class="lbl" for="cFyy">이월기준년도</label>
+        <input class="yy" id="cFyy" maxlength="4" type="text">
+        <label class="lbl" for="cTyy">이월생성년도</label>
+        <input class="yy" id="cTyy" maxlength="4" type="text" readonly>
+        <label class="lbl" for="cFlag">조회조건</label>
+        <select id="cFlag">
+          <option value="1">계정</option><option value="2">거래처</option><option value="3">부서</option>
+          <option value="4">계좌</option><option value="5">카드</option><option value="6">목별</option>
+        </select>
+        <span class="co-chk" role="group" aria-label="이월 대상">
+          <label><input class="co-native" type="checkbox" id="e1" checked> 계정별잔액</label>
+          <label><input class="co-native" type="checkbox" id="e2" checked> 거래처잔액</label>
+          <!-- 원본 d_geolsan004_head : 계좌별잔액 = echk04, 카드별잔액 = echk03 (화면 순서와 칸 번호가 반대) -->
+          <label><input class="co-native" type="checkbox" id="e4" checked> 계좌별잔액</label>
+          <label><input class="co-native" type="checkbox" id="e3" checked> 카드별잔액</label>
+          <label><input class="co-native" type="checkbox" id="e5"> 목별 잔액</label>
+        </span>
+        <span class="sp"></span>
+        <button class="co-btn" id="btnSearch" type="button" title="조회 (F4)">조회</button>
+        <button class="co-btn" id="btnPrint" type="button">인쇄</button>
+        <button class="co-btn" id="btnCreate" type="button">이월생성</button>
+        <button class="co-btn del" id="btnCancel" type="button">이월취소</button>
+        <button class="co-btn pri" id="btnSave" type="button">저장</button>
+      </div>
+
+      <div class="co-list">
+        <div id="grid"></div>
+        <div class="et-foot"><span id="gridCount"></span><span id="gridNote"></span></div>
+      </div>
+
+      <details class="co-help">
+        <summary>이월 규칙 보기</summary>
+        <ul>
+          <li>이월생성 : 기준년도 1 ~ 12월이 모두 마감돼 있어야 합니다. 재무상태표 계정(0001 ~ 3999) 잔액을 다음 해 기초로 넣습니다.</li>
+          <li>다음 해 기초에 이미 이월 자료나 직접 입력한 잔액이 있으면 이월생성이 막힙니다.</li>
+          <li>이월취소 : 기준년도 1 ~ 12월이 모두 마감 해제돼 있어야 합니다 (월마감처리 [일괄처리] N). 다음 해 기초 자료를 모두 지웁니다.</li>
+          <li>뒤 연도 이월이 있으면 뒤 연도부터 거꾸로 취소합니다.</li>
+          <li>조회조건 계정 : 고유목적 · 수익사업으로 나눠 입력하고 [저장]합니다. 나눈 네 칸의 합이 차변 + 대변과 같아야 합니다.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</th:block>
+
+<th:block layout:fragment="scripts">
+  <script th:src="@{/js/common/edit-table.js}"></script>
+  <script th:src="@{/js/common/edit-table-custom.js}"></script>
+  <script type="text/javascript" th:inline="none">
+   const digits = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+   const num = v => Number(v) || 0;
+
+   class CarryOverPage {
+    constructor() {
+     this.url = '/api/finance/carry_over';
+     this.grid = new EditTable('#grid', {
+      saveKey: 'fs_carry_over', countEl: '#gridCount', rowHeight: 28, emptyText: '자료가 존재하지 않습니다.', fileName: '이월자료',
+      columns: this.cols('1'),
+      // 원본 dw_1 ItemChanged : 고유목적 · 수익사업 한쪽을 넣으면 다른 쪽 = 계정 금액 − 넣은 값 (0 미만은 0)
+      onChange: (r, key, val) => {
+       const dr = num(r.dramt), cr = num(r.cramt);
+       if (dr + cr === 0) return;
+       const other = {budramta: ['budramtb', dr], bucramta: ['bucramtb', cr], budramtb: ['budramta', dr], bucramtb: ['bucramta', cr]}[key];
+       if (!other) return;
+       this.grid.setValue(r, other[0], Math.max(0, other[1] - num(val)));
+      }
+     });
+     // 머리글을 다시 그릴 때마다(정렬 · 칸 바꿈) 위 줄을 다시 붙인다
+     const draw = this.grid._renderHead.bind(this.grid);
+     this.grid._renderHead = () => { draw(); this.band(); };
+     this.band();
+    }
+
+    // 원본 d_geolsan004_01 머리글 : 고유목적 · 수익사업 아래 차변 · 대변 (공통 표는 한 줄이라 위 줄을 덧붙인다)
+    band() {
+     const head = this.grid.headRow;
+     if (!head) return;
+     const old = head.parentNode.querySelector('tr.co-band');
+     if (old) old.remove();
+     if ($('#cFlag').val() !== '1') return;
+     const tr = document.createElement('tr');
+     tr.className = 'co-band';
+     tr.innerHTML = '<th class="blank" colspan="5"></th><th class="ed" colspan="2">고유목적</th><th class="ed" colspan="2">수익사업</th>';
+     head.parentNode.insertBefore(tr, head);
+    }
+
+    cols(flag) {
+     const yy = {key: 'yymm', header: '이월된년도', width: 90, align: 'center', readOnly: true, format: v => String(v || '').slice(0, 4)};
+     const acc = [{key: 'acccd', header: '계정코드', width: 80, align: 'center', readOnly: true},
+      {key: 'accnm', header: '계정명', width: '1.4*', readOnly: true}];
+     const amt = (k, h, ro) => ({key: k, header: h, width: '1*', type: 'number', comma: true, format: 'n0', sum: true, readOnly: !!ro});
+     if (flag === '1') return [yy, ...acc, amt('dramt', '차변', true), amt('cramt', '대변', true),
+      amt('budramta', '차변'), amt('bucramta', '대변'), amt('budramtb', '차변'), amt('bucramtb', '대변')];   // 위 줄 「고유목적 · 수익사업」 은 band()
+     const nm = {'2': ['거래처코드', '거래처명'], '3': ['부서코드', '부서명'], '4': ['계좌코드', '은행명'], '5': ['카드코드', '카드명'], '6': ['항명', '항목명']}[flag];
+     return [yy, ...acc, {key: 'cd', header: nm[0], width: 120, align: 'center', readOnly: true},
+      {key: 'nm', header: nm[1], width: '1*', readOnly: true}, amt('dramt', '차변', flag !== '6'), amt('cramt', '대변', flag !== '6')];   // 목별만 차변 · 대변 수정
+    }
+
+    init() {
+     // 원본 open : 기준 = 올해, 생성 = 내년, 조회조건 계정. 체크 : 목별만 해제
+     const y = new Date().getFullYear();
+     $('#cFyy').val(y); $('#cTyy').val(y + 1);
+     // 원본 dw_find ItemChanged : 기준년도 → 생성년도 = + 1, 조회조건 → 목록 바꾸고 다시 조회
+     $('#cFyy').on('input change', e => { const v = Number(digits(e.target.value)); $('#cTyy').val(v ? v + 1 : ''); });
+     $('#cFyy').on('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); this.search(); } });
+     $('#cFlag').on('change', () => this.search());
+     $('#btnSearch').on('click', () => this.search());
+     $('#btnPrint').on('click', () => this.print());
+     $('#btnCreate').on('click', () => this.create());
+     $('#btnCancel').on('click', () => this.cancel());
+     $('#btnSave').on('click', () => this.save());
+     $(document).on('keydown', e => { if (e.key === 'F4') { e.preventDefault(); this.search(); } });
+     this.search();
+    }
+
+    fyy() {
+     const v = digits($('#cFyy').val());
+     if (!v) { Alert.alert('확인', '이월년도를 입력하세요'); return null; }
+     if (v.length !== 4) { Alert.alert('확인', '이월년도를 정확히 입력하세요'); return null; }
+     return v;
+    }
+
+    search() {
+     const fyy = this.fyy(); if (!fyy) return;
+     const flag = $('#cFlag').val();
+     this.grid.setColumns(this.cols(flag));
+     $('#btnSave').toggle(flag === '1' || flag === '6');
+     $('#gridNote').text(flag === '1' ? '고유목적 · 수익사업 칸을 고친 뒤 [저장]' : flag === '6' ? '차변 · 대변을 고친 뒤 [저장]' : '');
+     AjaxUtil.getAsyncData(this.url + '/list', {fyy, flag}, res => {
+      if (res && res.success === false) { Alert.alert('확인', res.message); return; }
+      this.grid.setData((res && res.data) || []);
+     });
+    }
+
+    // 원본 ue_print : 화면 목록을 인쇄 양식(d_geolsan004_0N_prt)에 그대로. 제목 「이월생성(조건)」, 쪽 · 날짜.
+    //  계정 양식(_01_prt)은 고유목적 · 수익사업 칸 없이 년도 · 계정코드 · 계정명 · 차변 · 대변
+    print() {
+     const rows = this.grid.getView();
+     if (!rows.length) { Alert.alert('', '출력할 자료가 없습니다. 먼저 조회하세요.'); return; }
+     const flag = $('#cFlag').val(), title = '이월생성(' + ({'1': '계정', '2': '계정별거래처', '3': '부서별거래처', '4': '계좌별', '5': '카드별', '6': '목별'}[flag] || $('#cFlag option:selected').text()) + ')';   // 원본 _prt 제목 (부서 양식 제목도 「부서별거래처」)
+     const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+     const n0 = v => (v == null || v === '' || Number(v) === 0) ? '' : Number(v).toLocaleString('ko-KR');
+     const cols = flag === '1' ? [] : this.cols(flag).filter(c => c.key === 'cd' || c.key === 'nm');
+     const t = new Date(), p2 = x => String(x).padStart(2, '0');
+     const today = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate());
+     let dr = 0, cr = 0;
+     const body = rows.map(r => { dr += Number(r.dramt) || 0; cr += Number(r.cramt) || 0;
+      return '<tr><td class="c">' + esc(String(r.yymm || '').slice(0, 4)) + '</td><td class="c">' + esc(r.acccd) + '</td><td>' + esc(r.accnm) + '</td>'
+       + cols.map(c => '<td' + (c.key === 'cd' ? ' class="c"' : '') + '>' + esc(r[c.key]) + '</td>').join('')
+       + '<td class="r">' + n0(r.dramt) + '</td><td class="r">' + n0(r.cramt) + '</td></tr>'; }).join('');
+     const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + esc(title) + '</title><style>'
+      + '@page{size:A4 portrait;margin:12mm} body{font-family:"맑은 고딕","Malgun Gothic",sans-serif;font-size:9.5pt;color:#000;margin:0}'
+      + 'h1{text-align:center;font-size:20pt;font-weight:400;margin:0 0 6mm} .info{text-align:right;font-size:9pt;margin-bottom:2mm}'
+      + 'table{width:100%;border-collapse:collapse} thead{display:table-header-group} tr{page-break-inside:avoid}'
+      + 'th,td{border:1px solid #000;padding:1mm 1.5mm;height:5.5mm} th{font-weight:400;background:#f2f2f2} .c{text-align:center} .r{text-align:right}'
+      + 'tfoot td{font-weight:700}'
+      + '</style></head><body><h1>' + esc(title) + '</h1><div class="info">Date : ' + today + '</div>'
+      + '<table><thead><tr><th style="width:11%">이월된년도</th><th style="width:10%">계정코드</th><th>계정명</th>'
+      + cols.map(c => '<th>' + esc(c.header) + '</th>').join('') + '<th style="width:15%">차변</th><th style="width:15%">대변</th></tr></thead>'
+      + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="' + (3 + cols.length) + '" class="c">합 계</td><td class="r">' + n0(dr) + '</td><td class="r">' + n0(cr) + '</td></tr></tfoot></table></body></html>';
+     const w = window.open('', '_blank', 'width=900,height=760');
+     if (!w) { Alert.alert('', '팝업이 차단되어 인쇄창을 열 수 없습니다. 브라우저 팝업 차단을 해제하세요.'); return; }
+     w.document.open(); w.document.write(html); w.document.close(); w.focus();
+     setTimeout(() => w.print(), 300);
+    }
+
+    create() {
+     const fyy = this.fyy(); if (!fyy) return;
+     const ck = id => $('#' + id).is(':checked') ? '1' : '0';
+     Alert.confirm('확인', '( ' + (Number(fyy) + 1) + ' ) 년도 자료를 생성하시겠습니까?', () => {
+      AjaxUtil.postJsonData(this.url + '/create', {fyy, echk01: ck('e1'), echk02: ck('e2'), echk03: ck('e3'), echk04: ck('e4'), echk05: ck('e5')}, r => {
+       if (r && r.success) { Notify.success('이월자료생성이 완료되었습니다'); $('#cFlag').val('1'); this.search(); }
+       else Alert.alert('확인', (r && r.message) || '이월생성 중 오류가 발생했습니다.');
+      });
+     });
+    }
+
+    cancel() {
+     const fyy = this.fyy(); if (!fyy) return;
+     Alert.confirm('확인', '( ' + (Number(fyy) + 1) + ' ) 년도 생성된 자료를 취소하시겠습니까?\n다음 해 기초잔액 자료(직접 입력한 잔액 포함)를 모두 지웁니다.', () => {
+      AjaxUtil.postJsonData(this.url + '/cancel', {fyy}, r => {
+       if (r && r.success) { Notify.success('이월자료생성이 취소되었습니다'); this.search(); }
+       else Alert.alert('확인', (r && r.message) || '이월취소 중 오류가 발생했습니다.');
+      });
+     });
+    }
+
+    save() {
+     const fyy = this.fyy(); if (!fyy) return;
+     if ($('#cFlag').val() === '6') {   // 원본 pb_3 : 목별은 dw_1.Update()
+      const ch = this.grid.getData().filter(r => r._dirty).map(r => ({yymm: r.yymm, acccd: r.acccd, it1cd: r.it1cd, it2cd: r.it2cd, tiosec: r.tiosec, dramt: num(r.dramt), cramt: num(r.cramt)}));
+      if (!ch.length) { Alert.alert('', '저장할 변경 내용이 없습니다.'); return; }
+      AjaxUtil.postJsonData(this.url + '/save_mok', {fyy, rows: ch}, r => {
+       if (r && r.success) { Notify.success('자료가 저장되었습니다.'); this.search(); }
+       else Alert.alert('확인', (r && r.message) || '자료 저장 중 오류가 발생하였습니다.');
+      });
+      return;
+     }
+     const rows = this.grid.getData().map(r => ({acccd: r.acccd, accnm: r.accnm, dramt: num(r.dramt), cramt: num(r.cramt),
+      budramta: num(r.budramta), bucramta: num(r.bucramta), budramtb: num(r.budramtb), bucramtb: num(r.bucramtb)}));
+     if (!rows.length) return;
+     AjaxUtil.postJsonData(this.url + '/save', {fyy, rows}, r => {
+      if (r && r.success) { Notify.success('저장되었습니다.'); this.search(); }
+      else Alert.alert('확인', (r && r.message) || '저장 중 오류가 발생했습니다.');
+     });
+    }
+   }
+
+   const page = new CarryOverPage();
+   $(document).ready(() => page.init());
+  </script>
+</th:block>
+</html>
